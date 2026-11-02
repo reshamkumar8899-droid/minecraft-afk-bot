@@ -1,9 +1,6 @@
-version: "3.8"
-
 services:
-  afk-bot:
+  minecraft-afk-bot:
     build: .
     container_name: minecraft-afk-bot
+    env_file: .env
     restart: unless-stopped
-    env_file:
-      - .env

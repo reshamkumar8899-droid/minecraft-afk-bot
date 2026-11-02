@@ -1,163 +1,113 @@
-// src/antiAfk.js
-// Anti-AFK actions that NEVER move the bot.
+'use strict';
 
-const config = require('./config');
+/**
+ * Anti-AFK actions that NEVER move the bot.
+ * Only these are used: arm swing, a short sneak (in place), hotbar slot change,
+ * and an optional chat command. No forward/back/left/right/jump/sprint, no pathfinding.
+ */
 
-let bot = null;
-let running = false;
+const cfg = require('./config');
+const { log } = require('./log');
+const { rand, jitter, Timers } = require('./util');
 
-let swingTimer = null;
-let sneakTimer = null;
-let slotTimer = null;
-let cmdTimer = null;
+let timers = null;
+let activeBot = null;
 
-let lastSlot = 0;
-let originalSlot = 0;
-let eatingInhibited = false;
+const note = (msg) => {
+  if (cfg.logAntiAfk) log(`[anti-afk] ${msg}`);
+};
 
-function jitter(base, pct = 0.2) {
-  const delta = base * pct * (Math.random() * 2 - 1);
-  return Math.max(100, Math.floor(base + delta));
-}
+const isEating = (bot) => Boolean(bot.autoEat && bot.autoEat.isEating);
 
-function log(msg) {
-  if (config.LOG_ANTI_AFK) console.log(`[antiAfk] ${new Date().toISOString()} ${msg}`);
-}
-
-function isEating(b) {
-  return !!(b && b.autoEat && b.autoEat.isEating);
-}
-
-function scheduleAction(fn, name) {
-  if (!running) return;
-  fn();
-}
-
-function swingArm() {
-  if (!bot || !running) return;
-  if (isEating(bot)) return;
-  try {
-    bot.swingArm('right');
-    log('swung right arm');
-  } catch (e) {
-    log(`swingArm error: ${e.message}`);
+function start(bot) {
+  stop();
+  if (!cfg.antiAfkEnabled) {
+    log('Anti-AFK is disabled (ANTI_AFK_ENABLED=false)');
+    return;
   }
-}
 
-function toggleSneak() {
-  if (!bot || !running) return;
-  if (isEating(bot)) return;
-  try {
-    bot.setControlState('sneak', true);
-    const hold = jitter(750, 0.33);
-    setTimeout(() => {
-      if (!running || !bot) return;
-      try { bot.setControlState('sneak', false); log('sneak released'); }
-      catch (e) { log(`sneak release error: ${e.message}`); }
-    }, hold);
-    log('sneak toggled on');
-  } catch (e) {
-    log(`sneak error: ${e.message}`);
-  }
-}
+  activeBot = bot;
+  timers = new Timers();
+  const t = timers;
 
-function slotSwitch() {
-  if (!bot || !running) return;
-  if (isEating(bot)) return;
-  try {
-    // Save original slot on first switch
-    if (originalSlot === 0 && !lastSlot) {
-      try { originalSlot = bot.quickBarSlotIndex || 0; } catch (e) { originalSlot = 0; }
-    }
-
-    const slots = [0,1,2,3,4,5,6,7,8];
-    let next;
-    do { next = slots[Math.floor(Math.random() * slots.length)]; } while (next === bot.quickBarSlotIndex || next === originalSlot);
-    bot.setQuickBarSlot(next);
-    log(`quickbar slot switched to ${next}`);
-    lastSlot = next;
-  } catch (e) {
-    log(`slotSwitch error: ${e.message}`);
-  }
-}
-
-function restoreSlot() {
-  if (!bot || !running || isEating(bot)) return;
-  try {
-    bot.setQuickBarSlot(originalSlot);
-    log(`quickbar slot restored to ${originalSlot}`);
-  } catch (e) {
-    log(`restoreSlot error: ${e.message}`);
-  }
-}
-
-function sendCommand() {
-  if (!bot || !running) return;
-  const cmd = config.ANTI_AFK_COMMAND;
-  if (!cmd) return;
-  if (isEating(bot)) return;
-  try {
-    bot.chat(cmd);
-    log(`sent command: ${cmd}`);
-  } catch (e) {
-    log(`sendCommand error: ${e.message}`);
-  }
-}
-
-function scheduleSwing() {
-  if (!running) return;
-  const interval = jitter(
-    Math.random() * (config.ANTI_AFK_SWING_MAX_MS - config.ANTI_AFK_SWING_MIN_MS) + config.ANTI_AFK_SWING_MIN_MS,
-    0.2
+  // a. Arm swing
+  t.loop(
+    () => {
+      if (isEating(bot)) return;
+      bot.swingArm('right');
+      note('arm swing');
+    },
+    () => jitter(rand(cfg.swingMinMs, cfg.swingMaxMs)),
+    'arm swing'
   );
-  swingTimer = setTimeout(() => {
-    scheduleAction(swingArm, 'swing');
-    scheduleSwing();
-  }, interval);
-}
 
-function scheduleSneak() {
-  if (!running || !config.ANTI_AFK_SNEAK) return;
-  const interval = jitter(90000, 0.33);
-  sneakTimer = setTimeout(() => {
-    scheduleAction(toggleSneak, 'sneak');
-    scheduleSneak();
-  }, interval);
-}
+  // b. Sneak toggle (does not change position)
+  if (cfg.antiAfkSneak) {
+    t.loop(
+      () => {
+        if (isEating(bot)) return;
+        bot.setControlState('sneak', true);
+        note('sneak');
+        t.after(() => {
+          try {
+            bot.setControlState('sneak', false);
+          } catch (_) {
+            /* bot may be gone */
+          }
+        }, rand(500, 1000));
+      },
+      () => jitter(rand(60000, 120000)),
+      'sneak'
+    );
+  }
 
-function scheduleSlotSwitch() {
-  if (!running || !config.ANTI_AFK_SLOT_SWITCH) return;
-  const interval = jitter(180000, 0.22);
-  slotTimer = setTimeout(() => {
-    scheduleAction(slotSwitch, 'slot');
-    restoreSlot();
-    scheduleSlotSwitch();
-  }, interval);
-}
+  // c. Hotbar slot switch, then restore
+  if (cfg.antiAfkSlotSwitch) {
+    t.loop(
+      () => {
+        if (isEating(bot)) return;
+        const prev = typeof bot.quickBarSlot === 'number' ? bot.quickBarSlot : 0;
+        let next = prev;
+        while (next === prev) next = rand(0, 8);
+        bot.setQuickBarSlot(next);
+        note(`hotbar slot ${prev} -> ${next}`);
+        t.after(() => {
+          if (!isEating(bot)) bot.setQuickBarSlot(prev);
+        }, rand(1000, 3000));
+      },
+      () => jitter(rand(120000, 300000)),
+      'slot switch'
+    );
+  }
 
-function scheduleCommand() {
-  if (!running || !config.ANTI_AFK_COMMAND) return;
-  const interval = jitter(config.ANTI_AFK_COMMAND_INTERVAL_MIN * 60 * 1000, 0.2);
-  cmdTimer = setTimeout(() => {
-    scheduleAction(sendCommand, 'cmd');
-    scheduleCommand();
-  }, interval);
-}
+  // d. Optional harmless chat command (disabled unless ANTI_AFK_COMMAND is set)
+  if (cfg.antiAfkCommand) {
+    t.loop(
+      () => {
+        bot.chat(cfg.antiAfkCommand);
+        note(`sent command ${cfg.antiAfkCommand}`);
+      },
+      () => jitter(cfg.antiAfkCommandMin * 60000),
+      'anti-afk command'
+    );
+  }
 
-function start(b) {
-  if (running) return;
-  bot = b; running = true;
-  lastSlot = bot.quickBarSlotIndex || 0;
-  originalSlot = lastSlot;
-  log('anti-AFK started');
-  scheduleSwing(); scheduleSneak(); scheduleSlotSwitch(); scheduleCommand();
+  log('Anti-AFK started (no movement)');
 }
 
 function stop() {
-  running = false; bot = null; eatingInhibited = false;
-  clearTimeout(swingTimer); clearTimeout(sneakTimer); clearTimeout(slotTimer); clearTimeout(cmdTimer);
-  swingTimer = sneakTimer = slotTimer = cmdTimer = null;
-  log('anti-AFK stopped');
+  if (timers) {
+    timers.clear();
+    timers = null;
+  }
+  if (activeBot) {
+    try {
+      activeBot.setControlState('sneak', false);
+    } catch (_) {
+      /* ignore */
+    }
+    activeBot = null;
+  }
 }
 
 module.exports = { start, stop };

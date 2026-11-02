@@ -1,105 +1,93 @@
-// src/config.js
-// Loads and validates all environment variables, applies defaults, and exits
-// with a clear message if required ones (HOST, USERNAME, PASSWORD) are missing.
+'use strict';
 
 require('dotenv').config();
+const { warn, error } = require('./log');
 
-function parseBool(value, fallback) {
-  if (value === undefined || value === null || value === '') return fallback;
-  const v = String(value).trim().toLowerCase();
-  if (v === 'true' || v === '1' || v === 'yes') return true;
-  if (v === 'false' || v === '0' || v === 'no') return false;
-  return fallback;
-}
+const env = process.env;
 
-function parseInt(value, fallback, min) {
-  if (value === undefined || value === null || value === '') return fallback;
-  const trimmed = String(value).trim();
-  if (trimmed === '') return fallback;
-  const n = Number(trimmed);
-  if (Number.isNaN(n) || !Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.floor(n));
-}
+const str = (key, def = '') => (env[key] === undefined ? def : String(env[key]).trim());
 
-const config = {
-  // --- Connection ---
-  HOST: process.env.HOST || null,
-  PORT: parseInt(process.env.PORT, 25565, 1),
-  USERNAME: process.env.USERNAME || null,
-  VERSION: process.env.VERSION || undefined,
-  AUTH: process.env.AUTH || 'offline',
-
-  // --- Login ---
-  PASSWORD: process.env.PASSWORD || null,
-  LOGIN_DELAY_MS: parseInt(process.env.LOGIN_DELAY_MS, 2000, 0),
-
-  // --- Auto Eat ---
-  EAT_BELOW_FOOD: parseInt(process.env.EAT_BELOW_FOOD, 14, 0),
-
-  // --- Rotation ---
-  ROTATE_INTERVAL_MS: parseInt(process.env.ROTATE_INTERVAL_MS, 5000, 100),
-
-  // --- Reconnect ---
-  RECONNECT_DELAY_MS: parseInt(process.env.RECONNECT_DELAY_MS, 5000, 1000),
-
-  // --- Anti-AFK ---
-  ANTI_AFK_ENABLED: parseBool(process.env.ANTI_AFK_ENABLED, true),
-  ANTI_AFK_SWING_MIN_MS: parseInt(process.env.ANTI_AFK_SWING_MIN_MS, 20000, 1000),
-  ANTI_AFK_SWING_MAX_MS: parseInt(process.env.ANTI_AFK_SWING_MAX_MS, 45000, 1000),
-  ANTI_AFK_SNEAK: parseBool(process.env.ANTI_AFK_SNEAK, true),
-  ANTI_AFK_SLOT_SWITCH: parseBool(process.env.ANTI_AFK_SLOT_SWITCH, true),
-  ANTI_AFK_COMMAND: process.env.ANTI_AFK_COMMAND || '',
-  ANTI_AFK_COMMAND_INTERVAL_MIN: parseInt(process.env.ANTI_AFK_COMMAND_INTERVAL_MIN, 10, 1),
-  LOG_ANTI_AFK: parseBool(process.env.LOG_ANTI_AFK, true),
-
-  // --- TPA (outgoing) ---
-  TPA_PLAYER: process.env.TPA_PLAYER || '',
-  TPA_DELAY_MS: parseInt(process.env.TPA_DELAY_MS, 5000, 0),
-  TPA_RETRY: parseBool(process.env.TPA_RETRY, false),
-  TPA_RETRY_INTERVAL_SEC: parseInt(process.env.TPA_RETRY_INTERVAL_SEC, 60, 1),
-  TPA_MAX_RETRIES: parseInt(process.env.TPA_MAX_RETRIES, 3, 0),
-
-  // --- TPA (auto-accept) ---
-  // TPA_ACCEPT_WHITELIST: comma-separated list of player names (e.g. "Steve,Alex")
-  TPA_ACCEPT_ENABLED: parseBool(process.env.TPA_ACCEPT_ENABLED, false),
-  TPA_ACCEPT_WHITELIST: (process.env.TPA_ACCEPT_WHITELIST || '')
-    .split(',')
-    .map(s => s.trim())
-    .filter(Boolean),
-  TPA_ACCEPT_MAX_PER_HOUR: parseInt(process.env.TPA_ACCEPT_MAX_PER_HOUR, 10, 0),
-  TPA_PATTERNS_FILE: process.env.TPA_PATTERNS_FILE || './tpa-patterns.json',
-  TPA_DEBUG_CHAT: parseBool(process.env.TPA_DEBUG_CHAT, false),
+// Numbers: empty or invalid values fall back to the default.
+const num = (key, def) => {
+  const raw = str(key);
+  if (raw === '') return def;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) {
+    warn(`${key}="${raw}" is not a valid number, using default ${def}`);
+    return def;
+  }
+  return n;
 };
 
-// Convert empty VERSION to undefined for mineflayer.createBot
-if (config.VERSION === '') config.VERSION = undefined;
+// Booleans: the string "false" must really mean false.
+const bool = (key, def) => {
+  const raw = str(key).toLowerCase();
+  if (raw === '') return def;
+  if (['true', '1', 'yes', 'on'].includes(raw)) return true;
+  if (['false', '0', 'no', 'off'].includes(raw)) return false;
+  warn(`${key}="${raw}" is not true/false, using default ${def}`);
+  return def;
+};
 
-// Validate required fields (including whitespace)
-const missing = [];
-if (!config.HOST || String(config.HOST).trim() === '') missing.push('HOST');
-if (!config.USERNAME || String(config.USERNAME).trim() === '') missing.push('USERNAME');
-if (!config.PASSWORD || String(config.PASSWORD).trim() === '') missing.push('PASSWORD');
-
-if (missing.length > 0) {
-  console.error(
-    `[config] FATAL: Missing required environment variable(s): ${missing.join(', ')}. ` +
-    `Copy .env.example to .env and fill in the values.`
-  );
+const missing = ['HOST', 'USERNAME', 'PASSWORD'].filter((k) => !str(k));
+if (missing.length) {
+  error(`Missing required setting(s): ${missing.join(', ')}. Add them to your .env file or your host's Variables tab.`);
   process.exit(1);
 }
 
-// Log large whitelist warning at startup
-if (config.TPA_ACCEPT_ENABLED && config.TPA_ACCEPT_WHITELIST.length > 3) {
-  console.log('[config] WARNING: Large whitelist: every listed player can teleport to the bot\'s location.');
+let auth = str('AUTH', 'offline').toLowerCase();
+if (!['offline', 'microsoft'].includes(auth)) {
+  warn(`AUTH="${auth}" is not supported, using "offline"`);
+  auth = 'offline';
 }
 
-// Validate TPA_PATTERNS_FILE path (prevent path traversal)
-if (config.TPA_PATTERNS_FILE) {
-  const normalized = require('path').normalize(config.TPA_PATTERNS_FILE);
-  if (normalized.includes('..') || normalized.startsWith('/')) {
-    console.error('[config] ERROR: TPA_PATTERNS_FILE path is invalid (may be outside project directory)');
-    process.exit(1);
-  }
-}
+let swingMinMs = num('ANTI_AFK_SWING_MIN_MS', 20000);
+let swingMaxMs = num('ANTI_AFK_SWING_MAX_MS', 45000);
+if (swingMinMs > swingMaxMs) [swingMinMs, swingMaxMs] = [swingMaxMs, swingMinMs];
 
-module.exports = config;
+module.exports = {
+  // Connection. MC_PORT is preferred because some hosts (e.g. Railway) may set their own PORT variable.
+  host: str('HOST'),
+  port: Math.round(num('MC_PORT', num('PORT', 25565))),
+  username: str('USERNAME'),
+  auth,
+  version: str('VERSION') || undefined, // empty string must become undefined (auto-detect)
+
+  // Login
+  password: str('PASSWORD'),
+  loginDelayMs: num('LOGIN_DELAY_MS', 2000),
+
+  // Auto eat
+  eatBelowFood: num('EAT_BELOW_FOOD', 14),
+
+  // Rotation / reconnect
+  rotateIntervalMs: Math.max(500, num('ROTATE_INTERVAL_MS', 5000)),
+  reconnectDelayMs: Math.max(1000, num('RECONNECT_DELAY_MS', 5000)),
+
+  // Anti-AFK
+  antiAfkEnabled: bool('ANTI_AFK_ENABLED', true),
+  swingMinMs,
+  swingMaxMs,
+  antiAfkSneak: bool('ANTI_AFK_SNEAK', true),
+  antiAfkSlotSwitch: bool('ANTI_AFK_SLOT_SWITCH', true),
+  antiAfkCommand: str('ANTI_AFK_COMMAND'),
+  antiAfkCommandMin: Math.max(1, num('ANTI_AFK_COMMAND_INTERVAL_MIN', 10)),
+  logAntiAfk: bool('LOG_ANTI_AFK', true),
+
+  // TPA (outgoing)
+  tpaPlayer: str('TPA_PLAYER'),
+  tpaDelayMs: num('TPA_DELAY_MS', 5000),
+  tpaRetry: bool('TPA_RETRY', false),
+  tpaRetryIntervalSec: Math.max(5, num('TPA_RETRY_INTERVAL_SEC', 60)),
+  tpaMaxRetries: Math.round(num('TPA_MAX_RETRIES', 3)),
+
+  // TPA (auto-accept)
+  tpaAcceptEnabled: bool('TPA_ACCEPT_ENABLED', false),
+  tpaAcceptWhitelist: str('TPA_ACCEPT_WHITELIST')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  tpaAcceptMaxPerHour: Math.round(num('TPA_ACCEPT_MAX_PER_HOUR', 10)),
+  tpaPatternsFile: str('TPA_PATTERNS_FILE', './tpa-patterns.json'),
+  tpaDebugChat: bool('TPA_DEBUG_CHAT', false),
+};

@@ -1,37 +1,30 @@
 # Minecraft AFK Bot
 
-A lightweight Node.js bot that joins a Minecraft Java server, logs in with `/login`, eats automatically, rotates its POV, performs harmless anti-AFK actions **without ever moving**, optionally sends `/tpa`, auto-accepts teleports from a whitelist, and reconnects after disconnects.
-
-**Recommended GitHub topics:** `minecraft`, `mineflayer`, `afk-bot`, `nodejs`
+A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://github.com/PrismarineJS/mineflayer). It joins a server, logs in with `/login`, eats automatically, rotates its view, performs harmless anti-AFK actions **without ever moving**, optionally sends `/tpa` to a player, optionally auto-accepts `/tpa` from a whitelist, and reconnects by itself after disconnects.
 
 ## Features
 
-- **Auto login** — sends `/login <PASSWORD>` after spawn (also handles `/register` prompts)
-- **Auto eat** — eats when food drops below the threshold, prefers high-saturation food
-- **Rotation** — rotates POV by 60 degrees on an interval
-- **Anti-AFK** — arm swing, sneak toggle, hotbar slot switch, optional chat command (never moves the bot)
-- **TPA outgoing** — sends `/tpa <PLAYER>` with optional retry
-- **TPA auto-accept** — accepts `/tpa` from a whitelist of trusted players only
-- **Auto reconnect** — reconnects with exponential backoff (max 60s)
-- **Stability** — handles `uncaughtException` and `unhandledRejection`, graceful shutdown on SIGINT
+- **Auto login**: sends `/login <PASSWORD>` after spawn (also handles `/register` prompts)
+- **Auto eat**: eats when food drops below the threshold, prefers high-saturation food
+- **Rotation**: rotates POV by 60 degrees on an interval
+- **Anti-AFK**: arm swing, sneak toggle, hotbar slot switch, optional chat command (never moves the bot)
+- **TPA outgoing**: sends `/tpa <PLAYER>` with optional retry
+- **TPA auto-accept**: accepts `/tpa` from a whitelist of trusted players only
+- **Auto reconnect**: reconnects with exponential backoff (max 60s)
+- **Stability**: handles `uncaughtException` and `unhandledRejection`, graceful shutdown on SIGINT
 
 ## Setup
 
-1. Install **Node.js 20+**.
-2. Clone this repo:
+1. Install **Node.js 20+** (18 works but is end-of-life).
+2. Clone this repo and install dependencies:
 
    ```bash
-   git clone https://github.com/<your-username>/minecraft-afk-bot.git
+   git clone https://github.com/reshamkumar8899-droid/minecraft-afk-bot.git
    cd minecraft-afk-bot
-   ```
-
-3. Install dependencies:
-
-   ```bash
    npm install
    ```
 
-4. Copy the config template and fill in your real values:
+3. Copy the config template and fill in your real values:
 
    ```bash
    cp .env.example .env
@@ -39,7 +32,7 @@ A lightweight Node.js bot that joins a Minecraft Java server, logs in with `/log
 
    On Windows:
 
-   ```cmd
+   ```bat
    copy .env.example .env
    ```
 
@@ -47,58 +40,56 @@ A lightweight Node.js bot that joins a Minecraft Java server, logs in with `/log
 
 Open the local `.env` file and fill in:
 
-- **`HOST`** — the server address
-- **`USERNAME`** — the bot's in-game name
-- **`PASSWORD`** — sent as `/login <PASSWORD>` (Essentials login)
-- **`TPA_PLAYER`** — the exact in-game name; the bot sends `/tpa PlayerName` and that player must be online
-  and type `/tpaccept`. Leave empty to disable.
+- **`HOST`**: the server address
+- **`USERNAME`**: the bot's in-game name
+- **`PASSWORD`**: sent as `/login <PASSWORD>`
+- **`TPA_PLAYER`**: the exact in-game name. The bot sends `/tpa PlayerName`, and that player must be online and type `/tpaccept`. Leave empty to disable.
 
 Example final `.env`:
 
-```env
+```
 HOST=play.example.com
-PORT=25565
+MC_PORT=25565
 USERNAME=MyBot
 AUTH=offline
 PASSWORD=supersecret
 TPA_PLAYER=Steve
 ```
 
-> **Warning:** Never edit real values on GitHub and never commit your real `.env`. Only `.env.example` with
-> fake values goes on GitHub. Run `git status` before every push to confirm `.env` is not listed.
+> **Warning:** Never put real values in files on GitHub and never commit your real `.env`. Only `.env.example` with fake values goes on GitHub. Run `git status` before every push to confirm `.env` is not listed.
 
 ## Config table
 
-| Variable | Default | What it does |
-|---|---|---|
-| `HOST` | — (required) | Server address |
-| `PORT` | `25565` | Server port |
-| `USERNAME` | — (required) | Bot's in-game name |
-| `VERSION` | empty | Minecraft version; empty = auto-detect |
-| `AUTH` | `offline` | `offline` or `microsoft` |
-| `PASSWORD` | — (required) | Login password (sent as `/login <PASSWORD>`) |
-| `LOGIN_DELAY_MS` | `2000` | Delay after spawn before sending `/login` |
-| `EAT_BELOW_FOOD` | `14` | Eat when food drops below this |
-| `ROTATE_INTERVAL_MS` | `5000` | Rotation interval in ms |
-| `RECONNECT_DELAY_MS` | `5000` | Base reconnect delay in ms |
-| `ANTI_AFK_ENABLED` | `true` | Enable anti-AFK |
-| `ANTI_AFK_SWING_MIN_MS` | `20000` | Min arm-swing interval |
-| `ANTI_AFK_SWING_MAX_MS` | `45000` | Max arm-swing interval |
-| `ANTI_AFK_SNEAK` | `true` | Toggle sneak |
-| `ANTI_AFK_SLOT_SWITCH` | `true` | Switch hotbar slot |
-| `ANTI_AFK_COMMAND` | empty | Optional harmless chat command |
-| `ANTI_AFK_COMMAND_INTERVAL_MIN` | `10` | Command interval in minutes |
-| `LOG_ANTI_AFK` | `true` | Log anti-AFK actions |
-| `TPA_PLAYER` | empty | Player to send `/tpa` to |
-| `TPA_DELAY_MS` | `5000` | Delay before first `/tpa` |
-| `TPA_RETRY` | `false` | Retry `/tpa` on failure |
-| `TPA_RETRY_INTERVAL_SEC` | `60` | Retry interval |
-| `TPA_MAX_RETRIES` | `3` | Max retries |
-| `TPA_ACCEPT_ENABLED` | `false` | Enable auto-accept |
-| `TPA_ACCEPT_WHITELIST` | empty | Comma-separated trusted players |
-| `TPA_ACCEPT_MAX_PER_HOUR` | `10` | Max accepts per hour |
-| `TPA_PATTERNS_FILE` | `./tpa-patterns.json` | Chat pattern file |
-| `TPA_DEBUG_CHAT` | `false` | Log every system message |
+| Variable                        | Default               | What it does                                 |
+|---------------------------------|-----------------------|----------------------------------------------|
+| `HOST`                          | required              | Server address                               |
+| `MC_PORT`                       | `25565`               | Server port (`PORT` also works locally)      |
+| `USERNAME`                      | required              | Bot's in-game name                           |
+| `VERSION`                       | empty                 | Minecraft version; empty = auto-detect       |
+| `AUTH`                          | `offline`             | `offline` or `microsoft`                     |
+| `PASSWORD`                      | required              | Login password (sent as `/login <PASSWORD>`) |
+| `LOGIN_DELAY_MS`                | `2000`                | Delay after spawn before sending `/login`    |
+| `EAT_BELOW_FOOD`                | `14`                  | Eat when food drops below this               |
+| `ROTATE_INTERVAL_MS`            | `5000`                | Rotation interval in ms                      |
+| `RECONNECT_DELAY_MS`            | `5000`                | Base reconnect delay in ms                   |
+| `ANTI_AFK_ENABLED`              | `true`                | Enable anti-AFK                              |
+| `ANTI_AFK_SWING_MIN_MS`         | `20000`               | Min arm-swing interval                       |
+| `ANTI_AFK_SWING_MAX_MS`         | `45000`               | Max arm-swing interval                       |
+| `ANTI_AFK_SNEAK`                | `true`                | Toggle sneak                                 |
+| `ANTI_AFK_SLOT_SWITCH`          | `true`                | Switch hotbar slot                           |
+| `ANTI_AFK_COMMAND`              | empty                 | Optional harmless chat command               |
+| `ANTI_AFK_COMMAND_INTERVAL_MIN` | `10`                  | Command interval in minutes                  |
+| `LOG_ANTI_AFK`                  | `true`                | Log anti-AFK actions                         |
+| `TPA_PLAYER`                    | empty                 | Player to send `/tpa` to                     |
+| `TPA_DELAY_MS`                  | `5000`                | Delay before first `/tpa`                    |
+| `TPA_RETRY`                     | `false`               | Retry `/tpa` on failure                      |
+| `TPA_RETRY_INTERVAL_SEC`        | `60`                  | Retry interval                               |
+| `TPA_MAX_RETRIES`               | `3`                   | Max retries                                  |
+| `TPA_ACCEPT_ENABLED`            | `false`               | Enable auto-accept                           |
+| `TPA_ACCEPT_WHITELIST`          | empty                 | Comma-separated trusted players              |
+| `TPA_ACCEPT_MAX_PER_HOUR`       | `10`                  | Max accepts per hour                         |
+| `TPA_PATTERNS_FILE`             | `./tpa-patterns.json` | Chat pattern file                            |
+| `TPA_DEBUG_CHAT`                | `false`               | Log every system message                     |
 
 ## How to run
 
@@ -116,55 +107,106 @@ pm2 save
 
 ### Run with Docker
 
+Create your `.env` file first (see Setup), then:
+
 ```bash
 docker compose up -d
-```
-*(or `docker-compose up -d` for older Docker versions)*
-
-> **Note:** You must create `.env` before running with Docker.
-
-View logs with:
-```bash
 docker compose logs -f
 ```
 
+On older installs the command is `docker-compose` (with a hyphen).
+
+### Deploy on Railway
+
+1. Push this repo to GitHub (without `.env`).
+2. On [railway.com](https://railway.com), click **New Project**, then **Deploy from GitHub repo**, and pick this repo.
+3. Open the service's **Variables** tab and add every value you would normally put in `.env` (`HOST`, `MC_PORT`, `USERNAME`, `PASSWORD`, `TPA_PLAYER`, and so on). Railway does not read your local `.env`. Always set `MC_PORT` (not `PORT`) on Railway, because the platform may use its own `PORT` variable.
+4. Do not generate a public domain. The bot has no web server.
+5. In **Settings, Deploy**, set the restart policy to Always (or On Failure with a high retry count).
+6. Check **Deployments, View Logs** to see the bot connect.
+
+Notes: every `git push` redeploys and reconnects the bot. Some servers block datacenter IPs, which can cause refused connections or quick kicks. `AUTH=microsoft` needs a volume to keep the login token between deploys.
+
 ## Important notes
 
-- **Essentials permissions:** the bot account needs `essentials.tpa`. Some servers block `/tpa` for new or
-  unverified players, so an admin may need to promote or whitelist the bot.
-- **Teleport after reconnect:** the bot sends `/tpa` once per session, so it asks again after every reconnect.
-  If this annoys the player, keep `TPA_RETRY=false` and consider increasing `RECONNECT_DELAY_MS`.
-- **Auto-accept safety:** keep `TPA_ACCEPT_WHITELIST` short (ideally 1-3 trusted players), because anyone
-  on it can teleport to the bot's location. Leave `TPA_ACCEPT_ENABLED=false` if not needed. Player chat is
-  ignored to prevent fake requests, and there is an hourly limit.
-- **Chat message formats:** Essentials messages differ between servers, plugins, and languages. If auto-accept
-  doesn't trigger: (1) set `TPA_DEBUG_CHAT=true` and restart, (2) have the player send `/tpa` to the bot,
-  (3) read the exact message in the console, (4) add that wording as a new regex in `tpa-patterns.json` keeping
-  `(\w{3,16})` where the player name appears, (5) set `TPA_DEBUG_CHAT=false` and restart.
+- **Essentials permissions:** the bot account needs `essentials.tpa`. Some servers block `/tpa` for new or unverified players, so an admin may need to promote or whitelist the bot.
+- **Teleport after reconnect:** the bot sends `/tpa` once per session, so it asks again after every reconnect. If this annoys the player, keep `TPA_RETRY=false` and consider increasing `RECONNECT_DELAY_MS`.
+- **Auto-accept safety:** keep `TPA_ACCEPT_WHITELIST` short (ideally 1 to 3 trusted players), because anyone on it can teleport to the bot's location. Leave `TPA_ACCEPT_ENABLED=false` if not needed. Player chat is ignored to prevent fake requests, and there is an hourly limit.
+- **Chat message formats:** Essentials messages differ between servers, plugins, and languages. If auto-accept doesn't trigger:
+  1. Set `TPA_DEBUG_CHAT=true` and restart.
+  2. Have the player send `/tpa` to the bot.
+  3. Read the exact message in the console.
+  4. Add that wording as a new regex in `tpa-patterns.json`, keeping `(\\w{3,16})` where the player name appears.
+  5. Set `TPA_DEBUG_CHAT=false` and restart.
 
-  Inside JSON files every backslash must be doubled. Example patterns:
+  **Inside JSON files every backslash must be doubled** (`\\w`, not `\w`), otherwise the file is invalid and the bot falls back to the default patterns.
+
+  Example custom patterns for non-English servers (examples only, copy the wording your server actually sends):
 
   ```json
-  "^(\w{3,16}) a demandé de vous téléporter"
+  "^(\\w{3,16}) a demandé de vous téléporter"
+  "^(\\w{3,16}) quiere teletransportarse a ti"
   ```
-  ```json
-  "^(\w{3,16}) quiere teletransportarse a ti"
-  ```
-  *(These are only examples for non-English servers)*
 
-- **Server rules:** many servers ban AFK bots or have anti-bot rules, so check the rules first. The anti-AFK
-  features never move the bot, so position-based AFK checks may still kick it.
+- **Server rules:** many servers ban AFK bots or have anti-bot rules, so check the rules first. The anti-AFK features never move the bot, so position-based AFK checks may still kick it.
+
+## Update history
+
+### v1.0.0 (2026-11-02)
+
+Full rewrite applying the `minecraft-afk-bot-update.zip` package. All modules now share
+a consistent camelCase config shape exported from `src/config.js`.
+
+**`src/bot.js` — lifecycle & reconnect**
+- Session-based lifecycle with a single `current` session object. A disconnect can no
+  longer leave duplicate loops behind or trigger multiple reconnects (the `end`,
+  `kicked` and `error` events all funnel into one reconnect).
+- Exponential backoff capped at 60s. Reads a "You must wait N seconds" cooldown from
+  the kick reason and waits N+3s (capped at 5 minutes) so a fast rejoiner is not
+  re-kicked.
+- 60s spawn timeout: gives up and reconnects if the server is too slow to spawn.
+- Rotation (+60° per interval, small random pitch) now starts only after a successful
+  login, not on raw spawn.
+- Auto-eat uses the mineflayer-auto-eat **v5** API (`loader`, `priority: 'saturation'`,
+  `startAt`, `bannedFood` with underscore names) and warns at most once a minute on
+  `eatFail` instead of crashing.
+- Login detection moved to the `messagestr` event with explicit regexes for `/login`,
+  `/register` and success messages. Never sends more than one login command per session.
+
+**`src/config.js`**
+- Exports camelCase keys (`cfg.host`, `cfg.username`, `cfg.swingMinMs`, ...).
+- Validates numbers and booleans; empty/invalid values fall back to defaults.
+- Exits with a clear message if `HOST`, `USERNAME` or `PASSWORD` are missing.
+
+**`src/antiAfk.js`**
+- Uses the shared `Timers` group from `src/util.js`.
+- Never moves the bot: arm swing, sneak toggle, hotbar slot switch, optional chat command.
+
+**`src/tpa.js`**
+- Pattern file (`tpa-patterns.json`) is validated at startup; falls back to built-in
+  defaults if it is missing or invalid.
+- Auto-accept is restricted to `system`/`game_info` messages only, deduplicates requests
+  within 10s, applies an hourly rate limit, and warns on large whitelists.
+- Teleport detection via `forcedMove` and position delta; only teleports once per session.
+
+**`src/util.js` / `src/log.js` (new)**
+- `Timers` group (`loop`, `after`, `cancel`, `clear`) so a whole session's timers can be
+  cancelled at once and a dead session can never schedule new work.
+- `rand`/`jitter` helpers and structured `[timestamp]` logging with `log`/`warn`/`error`.
+
+**`package.json`**: `node >=20.0.0`, `dotenv ^16.6.1`.
 
 ## Troubleshooting
 
-| Problem | Likely cause |
-|---|---|
-| "Player not found" | Wrong name or player offline |
-| "Nothing happens after /tpa" | Player didn't type `/tpaccept`, or the request expired |
-| "Cooldown" | Essentials teleport cooldown; increase `TPA_RETRY_INTERVAL_SEC` |
-| "No permission" | Bot account needs `essentials.tpa` |
-| "Auto-accept doesn't work" | Check whitelist spelling, `TPA_DEBUG_CHAT` output, pattern match |
-| "Bot gets kicked for AFK" | Server uses position-based AFK detection |
+| Problem                      | Likely cause                                                         |
+|------------------------------|----------------------------------------------------------------------|
+| "Player not found"           | Wrong name or player offline                                         |
+| "Nothing happens after /tpa" | Player didn't type `/tpaccept`, or the request expired               |
+| "Cooldown"                   | Essentials teleport cooldown; increase `TPA_RETRY_INTERVAL_SEC`      |
+| "No permission"              | Bot account needs `essentials.tpa`                                   |
+| "Auto-accept doesn't work"   | Check whitelist spelling, `TPA_DEBUG_CHAT` output, and pattern match |
+| "Bot gets kicked for AFK"    | Server uses position-based AFK detection                             |
+| "Connection refused" on Railway | Server may block datacenter IPs                                   |
 
 ## License
 
