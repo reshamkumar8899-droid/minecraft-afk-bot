@@ -28,6 +28,36 @@ function createBot() {
   };
   bot = mineflayer.createBot(options);
 
+  // Servers usually ask for their resource pack right after login, and most
+  // kick a client that never answers. Accept it by default so the bot can stay
+  // connected. The listener is attached before spawn because the request can
+  // arrive during the login/configuration phase, before the bot is spawned.
+  bot.on('resourcePack', () => {
+    // mineflayer merges two packet shapes into one event and swaps the
+    // argument order between them, so the payload is deliberately ignored.
+    if (!config.ACCEPT_RESOURCE_PACK) {
+      log('resource pack requested - declining (ACCEPT_RESOURCE_PACK=false)');
+      try {
+        bot.denyResourcePack();
+      } catch (e) {
+        log(`denyResourcePack error: ${e.message}`);
+      }
+      return;
+    }
+    // During the configuration phase mineflayer already answers the pack for
+    // us; sending a second answer can upset some servers.
+    if (bot._client && bot._client.state === 'configuration') {
+      log('resource pack accepted (configuration phase)');
+      return;
+    }
+    try {
+      bot.acceptResourcePack();
+      log('accepted the server resource pack');
+    } catch (e) {
+      log(`acceptResourcePack error: ${e.message}`);
+    }
+  });
+
   bot.on('spawn', () => {
     log('spawned in');
     reconnectDelay = config.RECONNECT_DELAY_MS;

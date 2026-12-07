@@ -11,6 +11,7 @@ console.log(`Username: ${config.USERNAME}`);
 console.log(`Auth: ${config.AUTH}`);
 console.log(`Version: ${config.VERSION || 'auto-detect'}`);
 console.log(`Auto-eat: food < ${config.EAT_BELOW_FOOD}`);
+console.log(`Resource pack: ${config.ACCEPT_RESOURCE_PACK ? 'accept' : 'decline'}`);
 console.log(`Anti-AFK: ${config.ANTI_AFK_ENABLED ? 'ON' : 'OFF'}`);
 console.log(`TPA outgoing: ${config.TPA_PLAYER || 'disabled'}`);
 console.log(`TPA auto-accept: ${config.TPA_ACCEPT_ENABLED ? 'ON' : 'OFF'}`);

@@ -33,6 +33,9 @@ const config = {
   PASSWORD: process.env.PASSWORD || null,
   LOGIN_DELAY_MS: parseInt(process.env.LOGIN_DELAY_MS, 2000, 0),
 
+  // --- Resource Pack ---
+  ACCEPT_RESOURCE_PACK: parseBool(process.env.ACCEPT_RESOURCE_PACK, true),
+
   // --- Auto Eat ---
   EAT_BELOW_FOOD: parseInt(process.env.EAT_BELOW_FOOD, 14, 0),
 
