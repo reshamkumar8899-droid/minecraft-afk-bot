@@ -8,6 +8,7 @@ A lightweight Node.js bot that joins a Minecraft Java server, logs in with `/log
 
 - **Auto login** — sends `/login <PASSWORD>` after spawn (also handles `/register` prompts)
 - **Auto eat** — eats when food drops below the threshold, prefers high-saturation food
+- **Resource pack** — accepts the server's resource pack so servers that require one do not kick the bot
 - **Rotation** — rotates POV by 60 degrees on an interval
 - **Anti-AFK** — arm swing, sneak toggle, hotbar slot switch, optional chat command (never moves the bot)
 - **TPA outgoing** — sends `/tpa <PLAYER>` with optional retry
@@ -76,6 +77,7 @@ TPA_PLAYER=Steve
 | `USERNAME` | — (required) | Bot's in-game name |
 | `VERSION` | empty | Minecraft version; empty = auto-detect |
 | `AUTH` | `offline` | `offline` or `microsoft` |
+| `ACCEPT_RESOURCE_PACK` | `true` | Accept the server's resource pack |
 | `PASSWORD` | — (required) | Login password (sent as `/login <PASSWORD>`) |
 | `LOGIN_DELAY_MS` | `2000` | Delay after spawn before sending `/login` |
 | `EAT_BELOW_FOOD` | `14` | Eat when food drops below this |
@@ -137,6 +139,8 @@ docker compose logs -f
 - **Auto-accept safety:** keep `TPA_ACCEPT_WHITELIST` short (ideally 1-3 trusted players), because anyone
   on it can teleport to the bot's location. Leave `TPA_ACCEPT_ENABLED=false` if not needed. Player chat is
   ignored to prevent fake requests, and there is an hourly limit.
+- **Resource pack:** many servers require their resource pack and kick clients that ignore the request. The bot
+  accepts it by default; set `ACCEPT_RESOURCE_PACK=false` only if you want it to decline.
 - **Chat message formats:** Essentials messages differ between servers, plugins, and languages. If auto-accept
   doesn't trigger: (1) set `TPA_DEBUG_CHAT=true` and restart, (2) have the player send `/tpa` to the bot,
   (3) read the exact message in the console, (4) add that wording as a new regex in `tpa-patterns.json` keeping
