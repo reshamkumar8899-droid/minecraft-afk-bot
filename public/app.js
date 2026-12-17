@@ -2,7 +2,6 @@
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const PHASES = {
   online: ['Online', 'Your bot is on guard.'],
@@ -160,6 +159,10 @@ function renderSettings() {
 }
 
 function render(next) {
+  if (next.phase === 'setup') {
+    location.href = '/settings';
+    return;
+  }
   state = next;
   setPhase(PHASES[next.phase] ? next.phase : 'online');
   document.title = `${PHASES[phase][0]}: ${next.name}`;
@@ -173,6 +176,9 @@ function render(next) {
   $('power').textContent = running ? 'Stop' : 'Start';
   $('power').dataset.action = running ? 'stop' : 'start';
   $('power').disabled = false;
+  $('stay').hidden = !['danger', 'waiting'].includes(next.phase);
+  for (const id of ['settings-link', 'change']) $(id).hidden = !next.canEdit;
+  $('by-hand').hidden = next.canEdit;
   renderSub();
 }
 
@@ -199,24 +205,41 @@ function fillLines(listId, lines, emptyText) {
 
 // ------------------------------------------------------------ connection
 
-const events = new EventSource('/api/events');
-events.addEventListener('hello', (e) => {
-  const data = JSON.parse(e.data);
-  fillLines('chat-lines', data.chat, 'Nothing yet.');
-  fillLines('log-lines', data.log, 'Nothing yet.');
-  render(data.state);
-});
-events.addEventListener('state', (e) => render(JSON.parse(e.data)));
-events.addEventListener('chat', (e) => addLine('chat-lines', JSON.parse(e.data)));
-events.addEventListener('log', (e) => addLine('log-lines', JSON.parse(e.data)));
-events.onerror = () => {
-  setPhase('offline');
-  document.title = 'AFK bot: not running';
-  $('power').disabled = true;
-  renderMeter('health', null);
-  renderMeter('food', null);
-  renderSub();
-};
+let events = null;
+
+function connect() {
+  events = new EventSource('/api/events');
+  events.addEventListener('hello', (e) => {
+    const data = JSON.parse(e.data);
+    fillLines('chat-lines', data.chat, 'Nothing yet.');
+    fillLines('log-lines', data.log, 'Nothing yet.');
+    render(data.state);
+  });
+  events.addEventListener('state', (e) => render(JSON.parse(e.data)));
+  events.addEventListener('chat', (e) => addLine('chat-lines', JSON.parse(e.data)));
+  events.addEventListener('log', (e) => addLine('log-lines', JSON.parse(e.data)));
+  events.onerror = () => {
+    setPhase('offline');
+    document.title = 'AFK bot: not running';
+    $('power').disabled = true;
+    $('stay').hidden = true;
+    renderMeter('health', null);
+    renderMeter('food', null);
+    renderSub();
+  };
+}
+
+// Browsers allow only six connections to one address, so tabs in the background let go of theirs
+function followTab() {
+  if (document.hidden && events) {
+    events.close();
+    events = null;
+  } else if (!document.hidden && !events) {
+    connect();
+  }
+}
+document.addEventListener('visibilitychange', followTab);
+followTab();
 setInterval(renderSub, 1000);
 
 let hintTimer;
@@ -237,6 +260,7 @@ async function post(url, body = {}) {
   return false;
 }
 
+$('stay').addEventListener('click', () => post('/api/stop'));
 $('power').addEventListener('click', () => post(`/api/${$('power').dataset.action}`));
 $('composer').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -247,50 +271,3 @@ $('composer').addEventListener('submit', async (e) => {
     bump(0, -40);
   }
 });
-
-// ---------------------------------------------------- pull the jelly around
-
-const jelly = $('jelly');
-const pull = { x: 0, y: 0, vx: 0, vy: 0, held: null };
-let frame = 0;
-
-function draw() {
-  const length = Math.hypot(pull.x, pull.y);
-  const angle = Math.atan2(pull.y, pull.x);
-  const stretch = 1 + Math.min(length / 420, 0.35);
-  jelly.style.transform = `translate(${pull.x}px, ${pull.y}px) rotate(${angle}rad) scale(${stretch}, ${1 / stretch}) rotate(${-angle}rad)`;
-}
-
-function spring() {
-  frame = 0;
-  if (!pull.held) {
-    pull.vx = (pull.vx - pull.x * 0.09) * 0.88;
-    pull.vy = (pull.vy - pull.y * 0.09) * 0.88;
-    pull.x += pull.vx;
-    pull.y += pull.vy;
-  }
-  draw();
-  if (pull.held || Math.hypot(pull.x, pull.y, pull.vx, pull.vy) > 0.2) frame = requestAnimationFrame(spring);
-  else jelly.style.transform = '';
-}
-
-function bump(x, y) {
-  if (calm) return;
-  pull.vx += x / 4;
-  pull.vy += y / 4;
-  if (!frame) frame = requestAnimationFrame(spring);
-}
-
-jelly.addEventListener('pointerdown', (e) => {
-  jelly.setPointerCapture(e.pointerId);
-  pull.held = { x: e.clientX - pull.x, y: e.clientY - pull.y };
-  if (!frame) frame = requestAnimationFrame(spring);
-});
-jelly.addEventListener('pointermove', (e) => {
-  if (!pull.held) return;
-  const [x, y] = [e.clientX - pull.held.x, e.clientY - pull.held.y];
-  const ease = 1 / (1 + Math.hypot(x, y) / 260); // the further, the harder it pulls back
-  pull.x = x * ease;
-  pull.y = y * ease;
-});
-for (const type of ['pointerup', 'pointercancel']) jelly.addEventListener(type, () => (pull.held = null));

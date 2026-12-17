@@ -10,7 +10,7 @@ const fmt = (args) =>
     .join(' ');
 
 const make = (level, label, print) => (...args) => {
-  const text = fmt(args);
+  const text = hub.redact(fmt(args));
   print(`[${ts()}] ${label}${text}`);
   hub.add('log', text.split('\n')[0], { level });
 };

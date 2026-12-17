@@ -20,8 +20,9 @@ function armorInfo(item) {
 
 /** The next thing to put on, or null. Something that is not armor (elytra, pumpkin) is never replaced. */
 function nextChange(items, worn, options) {
+  const refused = options.refused || new Set();
   if (options.totem && (!worn['off-hand'] || worn['off-hand'].name !== TOTEM)) {
-    const totem = items.find((i) => i.name === TOTEM);
+    const totem = items.find((i) => i.name === TOTEM && !refused.has(`off-hand ${TOTEM}`));
     if (totem) return { item: totem, place: 'off-hand' };
   }
   if (options.armor) {
@@ -32,7 +33,7 @@ function nextChange(items, worn, options) {
       let bestRank = current ? armorInfo(current).rank : -1;
       for (const item of items) {
         const info = armorInfo(item);
-        if (info && info.place === place && info.rank > bestRank) {
+        if (info && info.place === place && info.rank > bestRank && !refused.has(`${place} ${item.name}`)) {
           best = item;
           bestRank = info.rank;
         }
@@ -54,26 +55,34 @@ function run(session) {
     alert('bad', 'A totem saved the bot', `It has ${left} more in the bag.`);
   });
 
-  const options = { armor: cfg.autoArmor, totem: cfg.autoTotem };
+  const options = { armor: cfg.autoArmor, totem: cfg.autoTotem, refused: new Set() };
   if (!options.armor && !options.totem) return;
   let busy = false;
-  let failures = 0;
+  const failures = new Map();
   session.timers.loop(
     async () => {
       // Never move items while eating, dead, or looking into a chest or menu
-      if (busy || failures >= 5 || !b.isAlive || b.currentWindow || (b.autoEat && b.autoEat.isEating)) return;
+      if (busy || !b.isAlive || b.currentWindow || (b.autoEat && b.autoEat.isEating)) return;
       const worn = {};
       for (const place of [...Object.values(PIECES), 'off-hand']) worn[place] = b.inventory.slots[b.getEquipmentDestSlot(place)];
       const change = nextChange(b.inventory.items(), worn, options);
       if (!change) return;
+      const key = `${change.place} ${change.item.name}`;
       busy = true;
       try {
         await b.equip(change.item, change.place);
+        // Some servers lock these slots and put everything back a moment later
+        await new Promise((r) => setTimeout(r, 1000));
+        if (!session.timers.active) return;
+        const now = b.inventory.slots[b.getEquipmentDestSlot(change.place)];
+        if (!now || now.name !== change.item.name) throw new Error('the server put it back');
         log(`Put on ${change.item.displayName}`);
-        failures = 0;
+        failures.delete(key);
       } catch (e) {
-        failures += 1;
-        warn(`Could not put on ${change.item.displayName}: ${e.message}`);
+        failures.set(key, (failures.get(key) || 0) + 1);
+        const giveUp = failures.get(key) >= 3;
+        if (giveUp) options.refused.add(key);
+        warn(`Could not put on ${change.item.displayName}: ${e.message}${giveUp ? '. Not trying it again' : ''}`);
       } finally {
         busy = false;
       }

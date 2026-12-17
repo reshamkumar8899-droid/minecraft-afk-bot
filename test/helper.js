@@ -40,11 +40,11 @@ async function waitFor(check, what, ms = 15000) {
 }
 
 /** Starts the fake server and the bot. Everything the bot sends is collected in `seen`. */
-async function setup(t, env = {}) {
+async function setup(t, env = {}, onJoin = () => {}) {
   const server = mc.createServer({ 'online-mode': false, port: 0, host: '127.0.0.1', version: VERSION });
   await once(server, 'listening');
 
-  const seen = { joins: [], chat: [], looks: [], swings: 0, uses: 0, clicks: 0, packs: [], errors: [] };
+  const seen = { joins: [], chat: [], looks: [], swings: 0, uses: 0, clicks: 0, packs: [], closed: 0, errors: [] };
   let client = null;
 
   server.on('playerJoin', (c) => {
@@ -59,6 +59,7 @@ async function setup(t, env = {}) {
     c.on('position_look', (p) => seen.looks.push(p.yaw));
     c.on('arm_animation', () => (seen.swings += 1));
     c.on('window_click', () => (seen.clicks += 1));
+    c.on('close_window', () => (seen.closed += 1));
     c.on('use_item', () => (seen.uses += 1));
     c.on('resource_pack_receive', (p) => seen.packs.push(p.result));
 
@@ -79,11 +80,12 @@ async function setup(t, env = {}) {
     });
     c.write('map_chunk', floorChunk());
     c.write('position', { teleportId: 1, x: 8, y: 64, z: 8, dx: 0, dy: 0, dz: 0, yaw: 0, pitch: 0, flags: 0 });
+    onJoin(c);
     c.write('update_health', { health: 20, food: 20, foodSaturation: 5 });
   });
 
   let output = '';
-  const bot = spawn(process.execPath, ['index.js'], {
+  const bot = spawn(process.execPath, [path.join(ROOT, 'index.js')], {
     cwd: ROOT,
     env: {
       ...process.env,
@@ -139,6 +141,7 @@ async function setup(t, env = {}) {
 
   return {
     seen,
+    port: server.socketServer.address().port,
     output: () => output,
     client: () => client,
     system: (s) => client.write('system_chat', { content: text(s), isActionBar: false }),

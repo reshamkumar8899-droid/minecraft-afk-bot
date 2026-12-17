@@ -1,7 +1,7 @@
 'use strict';
 
 const fileEnv = require('dotenv').config().parsed || {};
-const { warn, error } = require('./log');
+const { warn } = require('./log');
 const hub = require('./hub');
 
 const env = process.env;
@@ -20,6 +20,13 @@ const num = (key, def) => {
   return n;
 };
 
+const port = (key, def) => {
+  const n = Math.round(num(key, def));
+  if (n <= 65535) return n;
+  warn(`${key}=${n} is too high for a port, using default ${def}`);
+  return def;
+};
+
 // Booleans: the string "false" must really mean false.
 const bool = (key, def) => {
   const raw = str(key).toLowerCase();
@@ -31,15 +38,11 @@ const bool = (key, def) => {
 };
 
 // Windows always sets its own USERNAME variable (the Windows account name) and dotenv never
-// overrides existing variables, so the value written in .env has to win for this one setting.
-const username = (str('MC_USERNAME') || fileEnv.USERNAME || str('USERNAME')).trim();
+// overrides existing variables. So .env wins here, and the variable itself is ignored on Windows.
+const username = (str('MC_USERNAME') || fileEnv.USERNAME || (process.platform === 'win32' ? '' : str('USERNAME'))).trim();
 
-const missing = ['HOST', 'PASSWORD'].filter((k) => !str(k));
+const missing = ['HOST'].filter((k) => !str(k));
 if (!username) missing.push('USERNAME');
-if (missing.length) {
-  error(`Missing required setting(s): ${missing.join(', ')}. Add them to your .env file or your host's Variables tab.`);
-  process.exit(1);
-}
 
 let auth = str('AUTH', 'offline').toLowerCase();
 if (!['offline', 'microsoft'].includes(auth)) {
@@ -62,11 +65,19 @@ if (discordWebhook && !/^(https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\/|
 
 hub.setSecrets([str('PASSWORD'), discordWebhook, str('DISCORD_BOT_TOKEN'), str('DASHBOARD_PASSWORD')]);
 
-let swingMinMs = num('ANTI_AFK_SWING_MIN_MS', 20000);
-let swingMaxMs = num('ANTI_AFK_SWING_MAX_MS', 45000);
+const discordAllowedUsers = list('DISCORD_ALLOWED_USERS', /[\s,]+/).filter((id) => {
+  if (/^\d+$/.test(id)) return true;
+  warn(`DISCORD_ALLOWED_USERS: "${id}" is not a user ID. It must be a number, not a name.`);
+  return false;
+});
+
+let swingMinMs = Math.max(1000, num('ANTI_AFK_SWING_MIN_MS', 20000));
+let swingMaxMs = Math.max(1000, num('ANTI_AFK_SWING_MAX_MS', 45000));
 if (swingMinMs > swingMaxMs) [swingMinMs, swingMaxMs] = [swingMaxMs, swingMinMs];
 
 module.exports = {
+  missing, // src/main.js decides what to do about it
+
   // Connection. MC_PORT is preferred because some hosts (e.g. Railway) may set their own PORT variable.
   host: str('HOST'),
   port: Math.round(num('MC_PORT', num('PORT', 25565))),
@@ -117,7 +128,7 @@ module.exports = {
 
   // Discord control
   discordBotToken: str('DISCORD_BOT_TOKEN'),
-  discordAllowedUsers: list('DISCORD_ALLOWED_USERS', ','),
+  discordAllowedUsers,
 
   // Scheduled commands and gear
   scheduledCommands: list('SCHEDULED_COMMANDS', ';'),
@@ -132,11 +143,11 @@ module.exports = {
   dangerHealth: Math.min(19, num('DANGER_HEALTH', 6)),
   dangerPlayerRadius: num('DANGER_PLAYER_RADIUS', 0),
   dangerTrusted: list('DANGER_TRUSTED_PLAYERS', ','),
-  dangerRejoinMin: num('DANGER_REJOIN_MIN', 10),
+  dangerRejoinMin: Math.min(35000, num('DANGER_REJOIN_MIN', 10)), // timers cannot wait longer than 24 days
 
   // Dashboard
   dashboardEnabled: bool('DASHBOARD_ENABLED', true),
   dashboardHost: str('DASHBOARD_HOST') || '127.0.0.1',
-  dashboardPort: Math.round(num('DASHBOARD_PORT', 3099)),
+  dashboardPort: port('DASHBOARD_PORT', 3099),
   dashboardPassword: str('DASHBOARD_PASSWORD'),
 };

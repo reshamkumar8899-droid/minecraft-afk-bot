@@ -1,22 +1,28 @@
 'use strict';
 
-// Loading config first validates the settings and exits with a clear message if something is missing.
-require('./src/config');
-const { error } = require('./src/log');
-const bot = require('./src/bot');
-const control = require('./src/control');
-const dashboard = require('./src/dashboard');
-const notify = require('./src/notify');
+// Keeps the bot (src/main.js) running and starts it again when the settings were changed on the page.
+// Options: --setup  ask for missing settings on a web page
+//          --open   open the page in the browser
 
-// The process must never die silently
-process.on('uncaughtException', (err) => error('Uncaught exception:', err));
-process.on('unhandledRejection', (reason) => error('Unhandled rejection:', reason));
+const { fork } = require('node:child_process');
+const path = require('node:path');
+
+const RESTART = 42;
+let child;
+
+function run(args) {
+  child = fork(path.join(__dirname, 'src', 'main.js'), args);
+  child.on('exit', (code) => {
+    if (code === RESTART) run(args.filter((a) => a !== '--open'));
+    else process.exit(code === null ? 1 : code);
+  });
+}
 
 // Ctrl+C locally, SIGTERM on Docker/Railway redeploys
-process.on('SIGINT', () => bot.shutdown('SIGINT'));
-process.on('SIGTERM', () => bot.shutdown('SIGTERM'));
+const stop = (signal) => () => {
+  if (child.connected) child.send(signal);
+};
+process.on('SIGINT', stop('SIGINT'));
+process.on('SIGTERM', stop('SIGTERM'));
 
-notify.announce();
-dashboard.start(bot);
-control.start(bot);
-bot.start();
+run(process.argv.slice(2));

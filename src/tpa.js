@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const cfg = require('./config');
 const { log, warn, error } = require('./log');
-const { rand, Timers } = require('./util');
+const { rand, fromServer, Timers } = require('./util');
 
 // ---------------------------------------------------------------- patterns
 
@@ -113,23 +113,6 @@ const clean = (text) =>
 
 const matchAny = (list, text) => list.some((re) => re.test(text));
 
-/**
- * Only server/system messages are trusted. On 1.19+ player chat arrives as "chat" and
- * server messages as "system". Before 1.19 everything is "chat", so there we also accept
- * "chat" but rely on the ^ anchored patterns (player chat is always prefixed, e.g. "<Name> ...").
- */
-function trustedPosition(position) {
-  if (position === 'system' || position === 'game_info') return true;
-  if (position === 'chat') {
-    try {
-      return bot.registry.isOlderThan('1.19');
-    } catch (_) {
-      return false;
-    }
-  }
-  return false;
-}
-
 // ---------------------------------------------------------------- outgoing
 
 function onTeleported(why) {
@@ -154,7 +137,7 @@ function sendTpa() {
 }
 
 function handleResponse(text, position) {
-  if (!trustedPosition(position)) return;
+  if (!fromServer(bot, position)) return;
   const r = patterns.responses;
   if (matchAny(r.teleporting, text)) return onTeleported('server message');
   if (matchAny(r.sent, text)) return log('TPA: request sent, waiting for the player to type /tpaccept');
@@ -169,7 +152,7 @@ function handleResponse(text, position) {
 function handleRequest(name, position) {
   if (!cfg.tpaAcceptEnabled || !ready) return;
 
-  if (!trustedPosition(position)) {
+  if (!fromServer(bot, position)) {
     log('TPA ignored: not a system message');
     return;
   }
@@ -233,6 +216,11 @@ function onForcedMove() {
   if (bot.entity.position.distanceTo(startPos) > 5) onTeleported('position changed');
 }
 
+/** Respawning also moves the bot, but that is not the teleport we are waiting for. */
+function onDeath() {
+  startPos = null;
+}
+
 // ---------------------------------------------------------------- public
 
 /** Call on spawn: starts listening (so TPA_DEBUG_CHAT can show everything). Nothing is sent yet. */
@@ -257,6 +245,7 @@ function start(b) {
 
   bot.on('messagestr', onMessage);
   bot.on('forcedMove', onForcedMove);
+  bot.on('death', onDeath);
 }
 
 /** Call once the bot is logged in: auto-accept becomes active and the outgoing /tpa is scheduled. */
@@ -276,6 +265,7 @@ function stop() {
   if (bot) {
     bot.removeListener('messagestr', onMessage);
     bot.removeListener('forcedMove', onForcedMove);
+    bot.removeListener('death', onDeath);
   }
   if (timers) timers.clear();
   timers = null;

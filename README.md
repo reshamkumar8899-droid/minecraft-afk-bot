@@ -14,6 +14,7 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 - **Auto reconnect**: reconnects with exponential backoff (max 60s)
 - **Stability**: handles `uncaughtException` and `unhandledRejection`, graceful shutdown on SIGINT
 
+- **Easy setup**: double-click one file and fill in a page, no text files to edit
 - **Dashboard**: a local web page that shows what the bot is doing, with chat and a stop/start button
 - **Discord alerts**: a message when the bot goes online, is disconnected, dies, is hungry or leaves because of danger
 - **Discord control**: `/status`, `/bag`, `/say`, `/stop` and `/start`, only for the people you choose
@@ -24,7 +25,23 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 
 ![The dashboard](docs/dashboard.png)
 
-## Setup
+## Easy setup
+
+1. [Download the bot](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/archive/refs/heads/main.zip), right-click the ZIP file and choose **Extract All**.
+2. Open the folder and double-click **`Start Bot`**. It installs what is missing, including Node.js if you agree, and opens a page in your browser.
+3. Fill in the server address, a bot name and the password, then click **Save and start**.
+
+![The setup page](docs/setup.png)
+
+Next time, double-click `Start Bot` again. The bot runs as long as its window is open. To change something, click **Settings** on the dashboard.
+
+Windows may warn about the file because it was downloaded. It is a short text file, so you can read it first: right-click it and choose **Edit**. To run it, click **More info**, then **Run anyway**.
+
+On Linux and macOS, install Node.js 22 or newer and run `sh start.sh`.
+
+The Settings page works only on the computer the bot runs on. It never shows saved passwords.
+
+## Manual setup
 
 1. Install **Node.js 22 or newer** (mineflayer needs it).
 2. Clone this repo and install dependencies:
@@ -35,17 +52,7 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
    npm install
    ```
 
-3. Copy the config template and fill in your real values:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   On Windows:
-
-   ```bat
-   copy .env.example .env
-   ```
+3. Run `npm start` and open the page it shows, or copy `.env.example` to `.env` and fill in your values by hand.
 
 ## Where to write your password and player name
 
@@ -53,7 +60,7 @@ Open the local `.env` file and fill in:
 
 - **`HOST`**: the server address
 - **`USERNAME`**: the bot's in-game name
-- **`PASSWORD`**: sent as `/login <PASSWORD>`
+- **`PASSWORD`**: sent as `/login <PASSWORD>`. Leave it empty when the server has no `/login`. Put quotes around a password with a `#` or spaces: `PASSWORD='my#pass'`
 - **`TPA_PLAYER`**: the exact in-game name. The bot sends `/tpa PlayerName`, and that player must be online and type `/tpaccept`. Leave empty to disable.
 
 Example final `.env`:
@@ -78,7 +85,7 @@ TPA_PLAYER=Steve
 | `USERNAME`                      | required              | Bot's in-game name (`MC_USERNAME` also works and wins) |
 | `VERSION`                       | empty                 | Minecraft version; empty = auto-detect       |
 | `AUTH`                          | `offline`             | `offline` or `microsoft`                     |
-| `PASSWORD`                      | required              | Login password (sent as `/login <PASSWORD>`) |
+| `PASSWORD`                      | empty                 | Login password (sent as `/login <PASSWORD>`); empty = no login |
 | `LOGIN_DELAY_MS`                | `2000`                | Delay after spawn before sending `/login`    |
 | `ACCEPT_RESOURCE_PACK`          | `true`                | Accept the server's resource pack            |
 | `EAT_BELOW_FOOD`                | `14`                  | Eat when food drops below this               |
@@ -181,14 +188,17 @@ The tests run the bot against a small fake server on your own computer. They tak
 npm install -g pm2
 pm2 start index.js --name "minecraft-afk-bot"
 pm2 save
+pm2 startup
 ```
+
+`pm2 startup` prints a command. Run it once so that the bot also starts after a reboot (Linux and macOS).
 
 ### Run with Docker
 
-Create your `.env` file first (see Setup), then:
+Create your `.env` file first (see Manual setup), then:
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose logs -f
 ```
 
@@ -199,7 +209,7 @@ On older installs the command is `docker-compose` (with a hyphen).
 1. Push this repo to GitHub (without `.env`).
 2. On [railway.com](https://railway.com), click **New Project**, then **Deploy from GitHub repo**, and pick this repo.
 3. Open the service's **Variables** tab and add every value you would normally put in `.env` (`HOST`, `MC_PORT`, `USERNAME`, `PASSWORD`, `TPA_PLAYER`, and so on). Railway does not read your local `.env`. Always set `MC_PORT` (not `PORT`) on Railway, because the platform may use its own `PORT` variable.
-4. Do not generate a public domain. The bot has no web server.
+4. Do not generate a public domain. The dashboard stays off the internet this way.
 5. In **Settings, Deploy**, set the restart policy to Always (or On Failure with a high retry count).
 6. Check **Deployments, View Logs** to see the bot connect.
 
@@ -232,6 +242,23 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 - **Server rules:** many servers ban AFK bots or have anti-bot rules, so check the rules first. The anti-AFK features never move the bot, so position-based AFK checks may still kick it.
 
 ## Update history
+
+### v1.4.0 (2026-12-17)
+
+- New one-click start (`Start Bot` on Windows, `start.sh` on Linux and macOS) and a setup page in the browser.
+- New Settings page, so `.env` no longer has to be edited by hand.
+- `PASSWORD` is optional, for servers without `/login`.
+- The Microsoft sign-in code is shown on the dashboard, and there is time to enter it.
+- On Windows, a missing `USERNAME` is reported instead of using the Windows account name.
+- Fixed: every kick left the old bot in memory.
+- Fixed: the bot clicked inside open menus when it was hungry. Menus are now closed after a few seconds.
+- Fixed: a link or a player mentioning `/register` could replace the login.
+- Fixed: very large time settings ran without any pause.
+- Fixed: two bots could run at once when a dashboard password was set.
+- Fixed: endless tries when the server locks the armor slots or does not let the bot eat.
+- Longer waits and fewer alerts when a server kicks the bot after every login, and readable kick reasons.
+- Discord control tries again when Discord cannot be reached at the start.
+- The dashboard has a Stop button while the bot waits, and works with many open tabs.
 
 ### v1.3.0 (2026-12-17)
 

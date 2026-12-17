@@ -74,29 +74,48 @@ function start(bot) {
   }
 
   const { Client, Events, GatewayIntentBits, MessageFlags } = require('discord.js');
-  const client = new Client({ intents: [GatewayIntentBits.Guilds], allowedMentions: { parse: [] } });
+  let retryMs = 5000;
 
-  const register = (guild) =>
-    guild.commands.set(COMMANDS).catch((e) => warn(`Discord: could not add the commands to a server: ${e.message}`));
+  function connect() {
+    const client = new Client({ intents: [GatewayIntentBits.Guilds], allowedMentions: { parse: [] } });
 
-  client.once(Events.ClientReady, (c) => {
-    log(`Discord control is on as ${c.user.username}`);
-    if (c.guilds.cache.size === 0) warn('The Discord bot is not in any server yet. Invite it first (see the README).');
-    c.guilds.cache.forEach(register);
-  });
-  client.on(Events.GuildCreate, register);
-  client.on(Events.InteractionCreate, async (i) => {
-    if (!i.isChatInputCommand()) return;
-    try {
-      const content = answer(bot, i.user.id, i.commandName, i.options.getString('text'));
-      await i.reply({ content, flags: MessageFlags.Ephemeral });
-    } catch (e) {
-      warn(`Discord command failed: ${e.message}`);
-    }
-  });
-  client.on(Events.Error, (e) => warn(`Discord connection problem: ${e.message}`));
+    const register = (guild) =>
+      guild.commands.set(COMMANDS).catch((e) => warn(`Discord: could not add the commands to a server: ${e.message}`));
 
-  client.login(cfg.discordBotToken).catch((e) => warn(`Discord control not started: ${e.message}`));
+    client.once(Events.ClientReady, (c) => {
+      log(`Discord control is on as ${c.user.username}`);
+      if (c.guilds.cache.size === 0) warn('The Discord bot is not in any server yet. Invite it first (see the README).');
+      c.guilds.cache.forEach(register);
+    });
+    client.on(Events.GuildCreate, register);
+    client.on(Events.InteractionCreate, async (i) => {
+      if (!i.isChatInputCommand()) return;
+      try {
+        const content = answer(bot, i.user.id, i.commandName, i.options.getString('text'));
+        await i.reply({ content, flags: MessageFlags.Ephemeral });
+      } catch (e) {
+        warn(`Discord command failed: ${e.message}`);
+      }
+    });
+    client.on(Events.Error, (e) => warn(`Discord connection problem: ${e.message}`));
+
+    client.on(Events.ShardDisconnect, (event) => {
+      warn(`Discord control has stopped (code ${event.code}). Check DISCORD_BOT_TOKEN and restart the bot.`);
+    });
+
+    client.login(cfg.discordBotToken).catch((e) => {
+      client.destroy().catch(() => {});
+      if (/token|intents/i.test(`${e.code} ${e.message}`)) {
+        warn(`Discord control not started: ${e.message}`);
+        return;
+      }
+      // For example when the PC has just started and is not online yet
+      warn(`Discord cannot be reached (${e.message}). Trying again in ${retryMs / 1000}s.`);
+      setTimeout(connect, retryMs);
+      retryMs = Math.min(retryMs * 2, 300000);
+    });
+  }
+  connect();
 }
 
 module.exports = { start, answer };

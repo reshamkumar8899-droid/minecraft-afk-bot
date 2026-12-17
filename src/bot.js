@@ -1,10 +1,11 @@
 'use strict';
 
 const mineflayer = require('mineflayer');
+const loadChat = require('prismarine-chat');
 const { loader: autoEatLoader } = require('mineflayer-auto-eat');
 const cfg = require('./config');
 const { log, warn, error } = require('./log');
-const { rand, jitter, Timers } = require('./util');
+const { rand, jitter, fromServer, Timers } = require('./util');
 const antiAfk = require('./antiAfk');
 const tpa = require('./tpa');
 const hub = require('./hub');
@@ -14,14 +15,21 @@ const gear = require('./gear');
 const { Schedule, run: runSchedule } = require('./schedule');
 
 const MAX_DELAY_MS = 60000;
+const STABLE_MS = 120000; // online this long means the connection is fine
 const LOGIN_DONE_DELAY_MS = 3000;
+const MENU_MS = 4000; // menus are closed after this time
 const DEG = Math.PI / 180;
 const TAU = 2 * Math.PI;
 const ROTATE_STEP = 60 * DEG;
 
-const LOGIN_PROMPT = /(\/login|please\s+log\s?in|you must (?:log ?in|login)|login (?:to|with)|please authenticate)/i;
-const REGISTER_PROMPT = /(\/register|please\s+register|you must register|register (?:to|with))/i;
+// A command must stand on its own: www.example.com/register is a link, not a prompt
+const LOGIN_PROMPT = /((?<![\w./])\/login\b|please\s+log\s?in|you must (?:log ?in|login)|login (?:to|with)|please authenticate)/i;
+const REGISTER_PROMPT = /((?<![\w./])\/register\b|please\s+register|you must register|register (?:to|with))/i;
 const LOGIN_SUCCESS = /(successful login|successfully (?:logged in|authenticated|registered)|logged in successfully|registered successfully|you(?:'ve| have) been logged in)/i;
+const WRONG_PASSWORD = /((?:wrong|incorrect|invalid) password|password (?:is|was) (?:wrong|incorrect|invalid))/i;
+
+// Packets that only exist while playing. Sent while a proxy moves the bot to another server, they break the connection.
+const PLAY_ONLY = new Set(['look', 'position', 'position_look', 'flying', 'arm_animation', 'entity_action', 'player_input', 'held_item_slot', 'use_item', 'block_dig', 'window_click', 'close_window', 'chat', 'chat_message', 'chat_command', 'chat_command_signed', 'client_command', 'tick_end']);
 
 const schedule = new Schedule(cfg.scheduledCommands); // survives reconnects
 
@@ -35,15 +43,19 @@ let away = null; // reason, while the bot stays offline because of danger
 let totalDeaths = 0;
 let wasOnline = false; // true after a login, until the disconnect was announced
 let failedTries = 0;
+let shortSessions = 0; // in a row, each lost soon after the login
 
-const fmtReason = (r) => {
+/** Turns a kick reason into the text a player would see. */
+const fmtReason = (r, registry) => {
   if (r === undefined || r === null) return 'unknown';
-  if (typeof r === 'string') return r.slice(0, 300);
+  let text = '';
   try {
-    return JSON.stringify(r).slice(0, 300);
+    text = loadChat(registry).fromNotch(r).toString();
   } catch (_) {
-    return String(r);
+    /* unknown format, show it as it is */
   }
+  if (!text) text = typeof r === 'string' ? r : JSON.stringify(r);
+  return text.replace(/\u00a7[0-9a-fk-orx]/gi, '').replace(/\s+/g, ' ').trim().slice(0, 300);
 };
 
 // ------------------------------------------------------------- auto eat
@@ -58,6 +70,7 @@ function setupAutoEat(session) {
         priority: 'saturation',
         minHunger: cfg.eatBelowFood, // eats while the food level is below this
         minHealth: 0, // food level only: low health with a full food bar cannot be fixed by eating
+        eatingTimeout: 5000, // eating takes 1.6 seconds, plus time for a slow server
         strictErrors: false, // report problems through eatFail instead of hiding them
         bannedFood: [
           'rotten_flesh',
@@ -72,19 +85,42 @@ function setupAutoEat(session) {
       b.autoEat.setOpts(opts);
 
       let failed = false;
+      let failures = 0;
+      let pausedUntil = 0;
+      let meal = null;
       b.autoEat.on('eatStart', (o) => {
         failed = false;
+        meal = o;
         log(`Eating ${o.food.name}`);
       });
       b.autoEat.on('eatFail', (err) => {
         failed = true;
         warn(`Auto-eat: ${err && err.message ? err.message : 'could not eat'}`);
+        // The plugin forgets to remove its listeners after a timeout
+        if (b.autoEat._rejectionBinding) b.autoEat._rejectionBinding(err);
+        failures += 1;
+        if (failures < 3) return;
+        failures = 0;
+        pausedUntil = Date.now() + 60000;
+        warn('Eating does not work right now, trying again in a minute');
       });
       // The plugin emits eatFinish after failures too
       b.autoEat.on('eatFinish', (o) => {
-        if (!failed) log(`Finished eating ${o.food.name}`);
+        meal = null;
+        if (failed) return;
+        failures = 0;
+        log(`Finished eating ${o.food.name}`);
       });
-      b.autoEat.enableAuto();
+
+      // While a menu is open, taking food would click on the things in that menu
+      b.on('physicsTick', () => {
+        if (!b.currentWindow && Date.now() >= pausedUntil) b.autoEat.statusCheck();
+      });
+      b._client.on('open_window', () => {
+        if (!meal) return;
+        meal.equipOldItem = false;
+        b.autoEat.cancelEat();
+      });
       watchHunger(session);
       log(`Auto-eat enabled (eats below food level ${cfg.eatBelowFood})`);
     } catch (e) {
@@ -122,6 +158,28 @@ function watchHunger(session) {
     },
     () => 60000,
     'hunger check'
+  );
+}
+
+// --------------------------------------------------------------- menus
+
+/** An open menu blocks eating and armor, and nobody is there to use it. */
+function closeMenus(session) {
+  const b = session.bot;
+  let menu = null;
+  let since = 0;
+  session.timers.loop(
+    () => {
+      if (b.currentWindow !== menu) {
+        menu = b.currentWindow;
+        since = Date.now();
+      } else if (menu && Date.now() - since >= MENU_MS) {
+        b.closeWindow(menu);
+        log('Closed a menu that the server opened');
+      }
+    },
+    () => 1000,
+    'menu check'
   );
 }
 
@@ -183,9 +241,19 @@ function markLoggedIn(session) {
   if (session !== current || session.loggedIn) return;
   session.loggedIn = true;
   session.onlineSince = Date.now();
-  wasOnline = true;
-  failedTries = 0;
-  alert('good', 'The bot is online');
+  const announce = () => {
+    wasOnline = true;
+    alert('good', 'The bot is online');
+  };
+  // A server that kicks right after every login must not cause endless alerts and quick rejoins
+  const unstable = shortSessions >= 2;
+  if (!unstable) announce();
+  session.timers.after(() => {
+    if (unstable) announce();
+    shortSessions = 0;
+    failedTries = 0;
+    delayMs = cfg.reconnectDelayMs;
+  }, STABLE_MS);
   log('Logged in. Starting rotation, anti-AFK and TPA features');
   startRotation(session);
   antiAfk.start(session.bot);
@@ -196,6 +264,12 @@ function markLoggedIn(session) {
 
 function sendLogin(session) {
   if (session !== current || session.loginSent) return;
+  if (!cfg.password) {
+    // Not every server has /login
+    if (!session.loggedIn) log('No PASSWORD is set, so no /login was sent');
+    markLoggedIn(session);
+    return;
+  }
   session.loginSent = true;
   session.bot.chat(`/login ${cfg.password}`);
   log('Login command sent');
@@ -204,22 +278,31 @@ function sendLogin(session) {
 
 function sendRegister(session) {
   if (session !== current || session.registerSent) return;
+  if (!cfg.password) {
+    sendLogin(session);
+    return;
+  }
   session.registerSent = true;
-  session.loginSent = true; // do not also send /login afterwards
   session.bot.chat(`/register ${cfg.password} ${cfg.password}`);
   log('Register command sent (the server asked to register)');
   session.timers.after(() => markLoggedIn(session), LOGIN_DONE_DELAY_MS);
 }
 
+/** Reacts to the server's login and register prompts. Each command is sent only once per session. */
 function onLoginMessage(session, text) {
-  if (session.loggedIn) return;
-  if (session.loginSent && LOGIN_SUCCESS.test(text)) {
+  if (session.authenticated || (session.onlineSince && Date.now() - session.onlineSince > 60000)) return;
+  const tried = session.loginSent || session.registerSent;
+  if (tried && LOGIN_SUCCESS.test(text)) {
+    session.authenticated = true;
     markLoggedIn(session);
-    return;
-  }
-  if (session.loginSent) return; // only one login/register per session, never spam
-  if (LOGIN_PROMPT.test(text)) sendLogin(session);
-  else if (REGISTER_PROMPT.test(text)) sendRegister(session);
+  } else if (tried && WRONG_PASSWORD.test(text)) {
+    if (!session.wrongPassword) {
+      warn('The server says the password is wrong. Check PASSWORD.');
+      alert('bad', 'The server says the password is wrong', 'Check the password in the settings.');
+    }
+    session.wrongPassword = true;
+  } else if (!session.loginSent && LOGIN_PROMPT.test(text)) sendLogin(session);
+  else if (!session.registerSent && REGISTER_PROMPT.test(text)) sendRegister(session);
 }
 
 // ------------------------------------------------------------ lifecycle
@@ -238,8 +321,9 @@ function cleanup(session) {
     /* ignore */
   }
   const b = session.bot;
+  // mineflayer stops its own timers on this event. Without it every old bot stays in memory.
   try {
-    if (b.autoEat && typeof b.autoEat.disableAuto === 'function') b.autoEat.disableAuto();
+    b.emit('end', 'cleanup');
   } catch (_) {
     /* ignore */
   }
@@ -260,8 +344,9 @@ function scheduleReconnect(reason, session) {
   warn(`Disconnected: ${reason}`);
   // One alert when the connection is lost and one if it stays down, not one per attempt
   failedTries += 1;
+  if (session && session.onlineSince) shortSessions = Date.now() - session.onlineSince < STABLE_MS ? shortSessions + 1 : 0;
   if (wasOnline) alert('bad', 'The bot was disconnected', `${reason}\nIt is trying to reconnect.`);
-  else if (failedTries === 5) alert('bad', 'The bot still cannot connect', `5 attempts failed. Last reason: ${reason}`);
+  else if (failedTries === 5) alert('bad', 'The bot cannot stay connected', `5 attempts failed. Last reason: ${reason}`);
   wasOnline = false;
   cleanup(current);
   current = null;
@@ -295,6 +380,11 @@ function connect() {
 
   const options = { host: cfg.host, port: cfg.port, username: cfg.username, auth: cfg.auth };
   if (cfg.version) options.version = cfg.version;
+  let signingIn = false;
+  options.onMsaCode = (data) => {
+    signingIn = true;
+    log(`Microsoft sign-in: open ${data.verification_uri} and enter the code ${data.user_code}`);
+  };
 
   let b;
   try {
@@ -316,40 +406,56 @@ function connect() {
   };
   current = session;
 
+  const send = b._client.write;
+  b._client.write = function write(name, params) {
+    if (this.state === 'configuration' && PLAY_ONLY.has(name)) return;
+    send.call(this, name, params);
+  };
+
   setupAutoEat(session);
   setupResourcePack(session);
+  closeMenus(session);
   safety.setupRespawn(session);
   safety.setupDanger(session, leaveBecauseOfDanger);
   b.on('death', () => (totalDeaths += 1));
 
   // A slow or overloaded server can leave the connection stuck in the login step forever.
   // If we have not spawned after 60 seconds, give up and reconnect.
-  session.timers.after(() => {
+  const giveUp = () => {
     if (!session.spawned) scheduleReconnect('no spawn within 60 seconds (server too slow?)', session);
+  };
+  session.timers.after(() => {
+    // Signing in to Microsoft for the first time takes a person a few minutes
+    if (signingIn && !session.spawned) session.timers.after(giveUp, 14 * 60000);
+    else giveUp();
   }, 60000);
 
   b.once('spawn', () => {
     session.spawned = true;
-    delayMs = cfg.reconnectDelayMs; // successful spawn resets the backoff
     log(`Spawned in the world as ${b.username}`);
     tpa.start(b); // starts listening; nothing is sent until login is done
-    session.timers.after(() => sendLogin(session), cfg.loginDelayMs);
+    if (session.loggedIn) tpa.onLogin(); // some servers ask for the login before the bot is in the world
+    session.timers.after(() => {
+      if (!session.registerSent) sendLogin(session);
+    }, cfg.loginDelayMs);
   });
 
   b.on('messagestr', (message, position) => {
     try {
       if (position !== 'game_info') hub.add('chat', String(message).replace(/\u00a7[0-9a-fk-orx]/gi, ''));
-      onLoginMessage(session, String(message));
+      // Players can write anything, so only messages from the server count
+      if (fromServer(b, position)) onLoginMessage(session, String(message));
     } catch (e) {
       warn(`Login handler error: ${e.message}`);
     }
   });
 
-  b.on('kicked', (reason) => scheduleReconnect(`kicked: ${fmtReason(reason)}`, session));
-  b.on('end', (reason) => scheduleReconnect(`connection ended${reason ? `: ${fmtReason(reason)}` : ''}`, session));
+  b.on('kicked', (reason) => scheduleReconnect(`kicked: ${fmtReason(reason, b.registry)}`, session));
+  b.on('end', (reason) => scheduleReconnect(`connection ended${reason ? `: ${fmtReason(reason, b.registry)}` : ''}`, session));
   b.on('error', (err) => {
-    error(`Bot error: ${err && err.message ? err.message : err}`);
-    scheduleReconnect(`error: ${err && err.message ? err.message : err}`, session);
+    const problem = (err && (err.message || err.code)) || err;
+    error(`Bot error: ${problem}`);
+    scheduleReconnect(`error: ${problem}`, session);
   });
 }
 
@@ -411,6 +517,7 @@ function resume(source = 'the dashboard') {
   if (reconnectTimer) clearTimeout(reconnectTimer);
   delayMs = cfg.reconnectDelayMs;
   failedTries = 0;
+  shortSessions = 0;
   start();
   return undefined;
 }
@@ -444,7 +551,7 @@ function getState() {
     phase: getPhase(),
     name: cfg.username,
     server: `${cfg.host}${cfg.port === 25565 ? '' : `:${cfg.port}`}`,
-    reason: away,
+    reason: away && hub.redact(away),
     nextConnectAt,
     onlineSince: current ? current.onlineSince : null,
     deaths: totalDeaths,
@@ -459,10 +566,10 @@ function getState() {
     settings: {
       discord: Boolean(cfg.discordWebhook),
       discordControl: Boolean(cfg.discordBotToken && cfg.discordAllowedUsers.length),
-      schedule: schedule.list(),
+      schedule: schedule.list().map((j) => ({ ...j, label: hub.redact(j.label) })),
       armor: cfg.autoArmor,
       totem: cfg.autoTotem,
-      respawnCommands: cfg.respawnCommands,
+      respawnCommands: cfg.respawnCommands.map(hub.redact),
       dangerHealth: cfg.dangerHealth,
       dangerPlayerRadius: cfg.dangerPlayerRadius,
       dangerRejoinMin: cfg.dangerRejoinMin,
@@ -473,11 +580,11 @@ function getState() {
   };
 }
 
-function shutdown(signal) {
-  log(`${signal} received, shutting down...`);
+function shutdown(code = 0) {
+  log(code === 0 ? 'Shutting down...' : 'Restarting with the new settings...');
   stopped = true;
   disconnectNow('shutdown');
-  setTimeout(() => process.exit(0), 300);
+  setTimeout(() => process.exit(code), 300);
 }
 
 module.exports = { start, shutdown, pause, resume, say, getState };

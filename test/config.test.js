@@ -28,7 +28,7 @@ test('the name in .env beats the Windows account name', (t) => {
   assert.equal(load(t, 'HOST=h\nPASSWORD=p\nUSERNAME=MyBot\n', { USERNAME: 'WindowsUser' }).username, 'MyBot');
 });
 
-test('without a .env name the host variable is used', (t) => {
+test('without a .env name the host variable is used', { skip: process.platform === 'win32' }, (t) => {
   assert.equal(load(t, 'HOST=h\nPASSWORD=p\n', { USERNAME: 'HostedBot' }).username, 'HostedBot');
 });
 
@@ -36,8 +36,9 @@ test('MC_USERNAME wins over everything', (t) => {
   assert.equal(load(t, 'HOST=h\nPASSWORD=p\nUSERNAME=A\n', { MC_USERNAME: 'B' }).username, 'B');
 });
 
-test('missing required settings stop the bot', (t) => {
-  assert.throws(() => load(t, 'HOST=h\nUSERNAME=A\n'));
+test('missing required settings are reported', (t) => {
+  assert.deepEqual(load(t, 'PASSWORD=p\n').missing, ['HOST', 'USERNAME']);
+  assert.deepEqual(load(t, 'HOST=h\nUSERNAME=A\n').missing, []);
 });
 
 test('"false" really means false and bad numbers use the default', (t) => {

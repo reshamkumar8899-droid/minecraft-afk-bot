@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en" data-phase="joining">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AFK bot settings</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script src="/jelly.js" defer></script>
+<script src="/settings.js" defer></script>
+</head>
+<body>
+<main class="setup">
+  <div class="greet">
+    <div class="jelly" id="jelly" aria-hidden="true"></div>
+    <div>
+      <h1 id="title">Settings</h1>
+      <p class="sub" id="sub">Saving restarts the bot.</p>
+      <p class="sub"><a href="/" id="back" hidden>Back to the dashboard</a></p>
+    </div>
+  </div>
+
+  <form id="form" autocomplete="off" novalidate hidden>
+    <fieldset class="card">
+      <legend>Where should it go?</legend>
+      <div class="field">
+        <label for="server">Server address</label>
+        <input id="server" required placeholder="play.example.com" spellcheck="false" autocapitalize="none" aria-describedby="server-help">
+        <small id="server-help">The same address you use in Minecraft. A port such as :25566 can go at the end.</small>
+      </div>
+      <div class="field">
+        <label for="USERNAME">Bot name</label>
+        <input id="USERNAME" required maxlength="100" spellcheck="false" autocapitalize="none" aria-describedby="name-help">
+        <small id="name-help">Use another name than your own, or you cannot play at the same time.</small>
+      </div>
+      <div class="field">
+        <label for="AUTH">Account type</label>
+        <select id="AUTH" aria-describedby="auth-help">
+          <option value="offline">Cracked (no Microsoft account)</option>
+          <option value="microsoft">Microsoft (bought the game)</option>
+        </select>
+        <small id="auth-help">For Microsoft, use the account's email as the bot name. A sign-in code then appears on the dashboard.</small>
+      </div>
+      <div class="field">
+        <label for="PASSWORD">Password for /login</label>
+        <input id="PASSWORD" type="password" data-secret autocomplete="new-password" aria-describedby="password-help">
+        <small id="password-help">The password the bot uses on the server, never your Microsoft password. Leave it empty if the server has no /login.</small>
+      </div>
+    </fieldset>
+
+    <details id="more">
+      <summary>More features</summary>
+
+      <fieldset class="card">
+        <legend>Staying safe</legend>
+        <div class="field">
+          <label for="DANGER_HEALTH">Leave when health is this low</label>
+          <input id="DANGER_HEALTH" type="number" min="0" max="19" aria-describedby="health-help">
+          <small id="health-help">20 is full, 0 turns this off.</small>
+        </div>
+        <div class="field">
+          <label for="DANGER_PLAYER_RADIUS">Leave when a stranger is this close</label>
+          <input id="DANGER_PLAYER_RADIUS" type="number" min="0" max="100" aria-describedby="radius-help">
+          <small id="radius-help">In blocks, 0 turns this off.</small>
+        </div>
+        <div class="field">
+          <label for="DANGER_TRUSTED_PLAYERS">Friends it can trust</label>
+          <input id="DANGER_TRUSTED_PLAYERS" placeholder="Steve, Alex" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="DANGER_REJOIN_MIN">Minutes before it comes back</label>
+          <input id="DANGER_REJOIN_MIN" type="number" min="0" max="1440" aria-describedby="rejoin-help">
+          <small id="rejoin-help">0 means it stays offline until you press Start.</small>
+        </div>
+        <div class="field">
+          <label for="EAT_BELOW_FOOD">Eat when food is below</label>
+          <input id="EAT_BELOW_FOOD" type="number" min="0" max="20">
+        </div>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Commands and teleports</legend>
+        <div class="field">
+          <label for="RESPAWN_COMMANDS">After dying, run</label>
+          <input id="RESPAWN_COMMANDS" placeholder="/home afk" spellcheck="false" aria-describedby="respawn-help">
+          <small id="respawn-help">Put ; between several commands.</small>
+        </div>
+        <div class="field">
+          <label for="SCHEDULED_COMMANDS">Run at set times</label>
+          <input id="SCHEDULED_COMMANDS" placeholder="09:00 /daily; every 30m /sell all" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="TPA_PLAYER">Teleport to this player after joining</label>
+          <input id="TPA_PLAYER" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="TPA_ACCEPT_WHITELIST">Accept teleports from</label>
+          <input id="TPA_ACCEPT_WHITELIST" placeholder="Steve, Alex" spellcheck="false">
+        </div>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Discord</legend>
+        <div class="field">
+          <label for="DISCORD_WEBHOOK_URL">Webhook link for alerts</label>
+          <input id="DISCORD_WEBHOOK_URL" type="password" data-secret autocomplete="new-password" aria-describedby="hook-help">
+          <small id="hook-help">In Discord: Channel settings, Integrations, Webhooks, New webhook, Copy link.</small>
+        </div>
+        <div class="field">
+          <label for="DISCORD_BOT_TOKEN">Bot token for control</label>
+          <input id="DISCORD_BOT_TOKEN" type="password" data-secret autocomplete="new-password" aria-describedby="token-help">
+          <small id="token-help">The README shows how to get one.</small>
+        </div>
+        <div class="field">
+          <label for="DISCORD_ALLOWED_USERS">Discord user IDs that can control it</label>
+          <input id="DISCORD_ALLOWED_USERS" spellcheck="false" inputmode="numeric">
+        </div>
+      </fieldset>
+    </details>
+
+    <button class="pill" id="save" type="submit">Save and start</button>
+  </form>
+  <p id="message" role="alert"></p>
+</main>
+</body>
+</html>

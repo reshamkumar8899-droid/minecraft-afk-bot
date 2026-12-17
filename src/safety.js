@@ -22,9 +22,11 @@ const isNpc = (entity) => typeof entity.uuid === 'string' && entity.uuid[14] ===
 function setupRespawn(session) {
   const b = session.bot;
   let died = false;
+  let next = null;
 
   b.on('death', () => {
     died = true;
+    session.timers.cancel(next); // the commands start again after the next respawn
     const now = Date.now();
     deathTimes = deathTimes.filter((t) => now - t < DEATH_WINDOW_MS);
     deathTimes.push(now);
@@ -42,13 +44,19 @@ function setupRespawn(session) {
       alert('bad', 'The bot keeps dying', 'It stays at the respawn point, because its usual spot looks unsafe.');
       return;
     }
-    cfg.respawnCommands.forEach((command, i) => {
-      session.timers.after(() => {
-        if (!session.loggedIn || !b.isAlive) return;
-        b.chat(command);
-        log(`Respawn command sent: ${command}`);
-      }, cfg.respawnDelayMs + i * 2000);
-    });
+    const run = (i, ms) => {
+      next = session.timers.after(() => {
+        if (!b.isAlive) return;
+        if (!session.loggedIn) {
+          run(i, 1000); // the bot was already dead when it joined
+          return;
+        }
+        b.chat(cfg.respawnCommands[i]);
+        log(`Respawn command sent: ${cfg.respawnCommands[i]}`);
+        if (i + 1 < cfg.respawnCommands.length) run(i + 1, 2000);
+      }, ms);
+    };
+    run(0, cfg.respawnDelayMs);
   });
 }
 
