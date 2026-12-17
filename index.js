@@ -4,6 +4,8 @@
 require('./src/config');
 const { error } = require('./src/log');
 const bot = require('./src/bot');
+const dashboard = require('./src/dashboard');
+const notify = require('./src/notify');
 
 // The process must never die silently
 process.on('uncaughtException', (err) => error('Uncaught exception:', err));
@@ -13,4 +15,6 @@ process.on('unhandledRejection', (reason) => error('Unhandled rejection:', reaso
 process.on('SIGINT', () => bot.shutdown('SIGINT'));
 process.on('SIGTERM', () => bot.shutdown('SIGTERM'));
 
+notify.announce();
+dashboard.start(bot);
 bot.start();

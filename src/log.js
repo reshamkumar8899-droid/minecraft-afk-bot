@@ -1,5 +1,7 @@
 'use strict';
 
+const hub = require('./hub');
+
 const ts = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const fmt = (args) =>
@@ -7,8 +9,14 @@ const fmt = (args) =>
     .map((a) => (a && typeof a === 'object' ? a.stack || JSON.stringify(a) : String(a)))
     .join(' ');
 
+const make = (level, label, print) => (...args) => {
+  const text = fmt(args);
+  print(`[${ts()}] ${label}${text}`);
+  hub.add('log', text.split('\n')[0], { level });
+};
+
 module.exports = {
-  log: (...a) => console.log(`[${ts()}] ${fmt(a)}`),
-  warn: (...a) => console.warn(`[${ts()}] WARN  ${fmt(a)}`),
-  error: (...a) => console.error(`[${ts()}] ERROR ${fmt(a)}`),
+  log: make('info', '', console.log),
+  warn: make('warn', 'WARN  ', console.warn),
+  error: make('error', 'ERROR ', console.error),
 };

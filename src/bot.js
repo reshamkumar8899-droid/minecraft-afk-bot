@@ -7,6 +7,9 @@ const { log, warn, error } = require('./log');
 const { rand, jitter, Timers } = require('./util');
 const antiAfk = require('./antiAfk');
 const tpa = require('./tpa');
+const hub = require('./hub');
+const { alert } = require('./notify');
+const safety = require('./safety');
 
 const MAX_DELAY_MS = 60000;
 const LOGIN_DONE_DELAY_MS = 3000;
@@ -23,6 +26,11 @@ let reconnecting = false;
 let stopped = false;
 let delayMs = cfg.reconnectDelayMs;
 let reconnectTimer = null;
+let nextConnectAt = null; // when the next connection attempt is planned
+let away = null; // reason, while the bot stays offline because of danger
+let totalDeaths = 0;
+let wasOnline = false; // true after a login, until the disconnect was announced
+let failedTries = 0;
 
 const fmtReason = (r) => {
   if (r === undefined || r === null) return 'unknown';
@@ -88,6 +96,7 @@ function setupAutoEat(session) {
 function watchHunger(session) {
   const b = session.bot;
   let wasEating = false;
+  let alerted = false;
   session.timers.loop(
     () => {
       const eating = b.autoEat.isEating;
@@ -99,7 +108,11 @@ function watchHunger(session) {
         const edible = b.autoEat.findBestChoices(b.inventory.items(), priority);
         if (edible.length === 0) {
           warn(`Hungry (food level ${b.food}) but there is nothing to eat (never eaten: ${bannedFood.join(', ')})`);
+          if (!alerted) alert('warning', 'The bot is hungry', `Food level is ${b.food} of 20 and it has nothing to eat.`);
+          alerted = true;
         }
+      } else if (b.food >= cfg.eatBelowFood) {
+        alerted = false;
       }
       wasEating = b.autoEat.isEating;
     },
@@ -165,6 +178,10 @@ function startRotation(session) {
 function markLoggedIn(session) {
   if (session !== current || session.loggedIn) return;
   session.loggedIn = true;
+  session.onlineSince = Date.now();
+  wasOnline = true;
+  failedTries = 0;
+  alert('good', 'The bot is online');
   log('Logged in. Starting rotation, anti-AFK and TPA features');
   startRotation(session);
   antiAfk.start(session.bot);
@@ -235,6 +252,11 @@ function scheduleReconnect(reason, session) {
   reconnecting = true;
 
   warn(`Disconnected: ${reason}`);
+  // One alert when the connection is lost and one if it stays down, not one per attempt
+  failedTries += 1;
+  if (wasOnline) alert('bad', 'The bot was disconnected', `${reason}\nIt is trying to reconnect.`);
+  else if (failedTries === 5) alert('bad', 'The bot still cannot connect', `5 attempts failed. Last reason: ${reason}`);
+  wasOnline = false;
   cleanup(current);
   current = null;
 
@@ -252,11 +274,14 @@ function scheduleReconnect(reason, session) {
   }
   log(`Reconnecting in ${Math.round(wait / 1000)}s...`);
   reconnectTimer = setTimeout(connect, wait);
+  nextConnectAt = Date.now() + wait;
   delayMs = Math.min(delayMs * 2, MAX_DELAY_MS); // exponential backoff, max 60s
 }
 
 function connect() {
   reconnectTimer = null;
+  nextConnectAt = null;
+  away = null;
   reconnecting = false;
   if (stopped) return;
 
@@ -281,11 +306,15 @@ function connect() {
     registerSent: false,
     loggedIn: false,
     spawned: false,
+    onlineSince: null,
   };
   current = session;
 
   setupAutoEat(session);
   setupResourcePack(session);
+  safety.setupRespawn(session);
+  safety.setupDanger(session, leaveBecauseOfDanger);
+  b.on('death', () => (totalDeaths += 1));
 
   // A slow or overloaded server can leave the connection stuck in the login step forever.
   // If we have not spawned after 60 seconds, give up and reconnect.
@@ -301,8 +330,9 @@ function connect() {
     session.timers.after(() => sendLogin(session), cfg.loginDelayMs);
   });
 
-  b.on('messagestr', (message) => {
+  b.on('messagestr', (message, position) => {
     try {
+      if (position !== 'game_info') hub.add('chat', String(message).replace(/\u00a7[0-9a-fk-orx]/gi, ''));
       onLoginMessage(session, String(message));
     } catch (e) {
       warn(`Login handler error: ${e.message}`);
@@ -322,20 +352,122 @@ function start() {
   connect();
 }
 
+/** Leaves the server now. Nothing reconnects until connect() is called again. */
+function disconnectNow(reason) {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  nextConnectAt = null;
+  reconnecting = false;
+  wasOnline = false;
+  if (!current) return;
+  const session = current;
+  current = null;
+  try {
+    session.bot.quit(reason);
+  } catch (_) {
+    /* ignore */
+  }
+  cleanup(session);
+}
+
+function leaveBecauseOfDanger(reason) {
+  if (stopped || !current) return;
+  const minutes = cfg.dangerRejoinMin;
+  const plan = minutes > 0 ? `It comes back in ${minutes} minute(s).` : 'It stays offline until you start it again.';
+  warn(`Danger: ${reason}. Leaving the server. ${plan}`);
+  alert('bad', 'The bot left because of danger', `${reason}. ${plan}`);
+  disconnectNow('danger');
+  away = reason;
+  if (minutes > 0) {
+    const wait = minutes * 60000;
+    nextConnectAt = Date.now() + wait;
+    reconnectTimer = setTimeout(connect, wait);
+  }
+}
+
+// --------------------------------------------- used by the dashboard
+// These return a message when something is not possible, otherwise nothing.
+
+function pause() {
+  if (stopped) return 'The bot is already stopped';
+  log('Stopped from the dashboard');
+  stopped = true;
+  disconnectNow('stopped');
+  away = null;
+  alert('info', 'The bot was stopped', 'Stopped from the dashboard.');
+  return undefined;
+}
+
+/** Starts a stopped bot, or skips the waiting time before the next attempt. */
+function resume() {
+  if (current) return 'The bot is already running';
+  log('Started from the dashboard');
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  delayMs = cfg.reconnectDelayMs;
+  failedTries = 0;
+  start();
+  return undefined;
+}
+
+function say(value) {
+  const text = typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u00a7]+/g, ' ').trim() : '';
+  if (!text) return 'Write a message first';
+  if (text.length > 256) return 'The message is too long (256 characters at most)';
+  if (!current || !current.loggedIn) return 'The bot is not online';
+  current.bot.chat(text);
+  log(`Sent from the dashboard: ${text}`);
+  return undefined;
+}
+
+function getPhase() {
+  if (stopped) return 'stopped';
+  if (away) return 'danger';
+  if (!current) return 'waiting';
+  const b = current.bot;
+  if (!current.loggedIn) return 'joining';
+  if (!b.isAlive) return 'dead';
+  if (b.autoEat && b.autoEat.isEating) return 'eating';
+  if (b.food < cfg.eatBelowFood) return 'hungry';
+  return 'online';
+}
+
+function getState() {
+  const b = current && current.spawned ? current.bot : null;
+  const pos = b && b.entity ? b.entity.position : null;
+  return {
+    phase: getPhase(),
+    name: cfg.username,
+    server: `${cfg.host}${cfg.port === 25565 ? '' : `:${cfg.port}`}`,
+    reason: away,
+    nextConnectAt,
+    onlineSince: current ? current.onlineSince : null,
+    deaths: totalDeaths,
+    health: b ? b.health : null,
+    food: b ? b.food : null,
+    ping: b && b.player ? b.player.ping : null,
+    level: b && b.experience ? b.experience.level : null,
+    players: b ? Object.keys(b.players).length : null,
+    position: pos ? [pos.x, pos.y, pos.z].map(Math.floor) : null,
+    dimension: b && b.game ? b.game.dimension : null,
+    items: b && b.inventory ? b.inventory.items().map((i) => ({ name: i.displayName, count: i.count })) : [],
+    settings: {
+      discord: Boolean(cfg.discordWebhook),
+      respawnCommands: cfg.respawnCommands,
+      dangerHealth: cfg.dangerHealth,
+      dangerPlayerRadius: cfg.dangerPlayerRadius,
+      dangerRejoinMin: cfg.dangerRejoinMin,
+      eatBelow: cfg.eatBelowFood,
+      tpaPlayer: cfg.tpaPlayer,
+      tpaAccept: cfg.tpaAcceptEnabled ? cfg.tpaAcceptWhitelist : [],
+    },
+  };
+}
+
 function shutdown(signal) {
   log(`${signal} received, shutting down...`);
   stopped = true;
-  if (reconnectTimer) clearTimeout(reconnectTimer);
-  if (current) {
-    try {
-      current.bot.quit('shutdown');
-    } catch (_) {
-      /* ignore */
-    }
-    cleanup(current);
-    current = null;
-  }
+  disconnectNow('shutdown');
   setTimeout(() => process.exit(0), 300);
 }
 
-module.exports = { start, shutdown };
+module.exports = { start, shutdown, pause, resume, say, getState };

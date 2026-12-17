@@ -14,6 +14,13 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 - **Auto reconnect**: reconnects with exponential backoff (max 60s)
 - **Stability**: handles `uncaughtException` and `unhandledRejection`, graceful shutdown on SIGINT
 
+- **Dashboard**: a local web page that shows what the bot is doing, with chat and a stop/start button
+- **Discord alerts**: a message when the bot goes online, is disconnected, dies, is hungry or leaves because of danger
+- **Respawn actions**: runs commands such as `/home afk` after dying
+- **Danger logout**: leaves the server when health drops low or an unknown player comes close
+
+![The dashboard](docs/dashboard.png)
+
 ## Setup
 
 1. Install **Node.js 22 or newer** (mineflayer needs it).
@@ -82,6 +89,17 @@ TPA_PLAYER=Steve
 | `ANTI_AFK_COMMAND`              | empty                 | Optional harmless chat command               |
 | `ANTI_AFK_COMMAND_INTERVAL_MIN` | `10`                  | Command interval in minutes                  |
 | `LOG_ANTI_AFK`                  | `true`                | Log anti-AFK actions                         |
+| `DISCORD_WEBHOOK_URL`           | empty                 | Discord webhook for alerts; empty = off      |
+| `RESPAWN_COMMANDS`              | empty                 | Commands to run after dying, separated by `;` |
+| `RESPAWN_DELAY_MS`              | `3000`                | Delay before the first respawn command       |
+| `DANGER_HEALTH`                 | `6`                   | Leave when hit and health is this or lower (20 = full); `0` = off |
+| `DANGER_PLAYER_RADIUS`          | `0`                   | Leave when an unknown player is this close (blocks); `0` = off |
+| `DANGER_TRUSTED_PLAYERS`        | empty                 | Comma-separated players who are never a danger (TPA players are trusted too) |
+| `DANGER_REJOIN_MIN`             | `10`                  | Minutes before coming back; `0` = stay offline until started |
+| `DASHBOARD_ENABLED`             | `true`                | Turn the dashboard on or off                 |
+| `DASHBOARD_PORT`                | `3099`                | Dashboard port                               |
+| `DASHBOARD_HOST`                | `127.0.0.1`           | Only this computer; `0.0.0.0` = other devices too |
+| `DASHBOARD_PASSWORD`            | empty                 | Needed (8+ characters) when other devices can open it |
 | `TPA_PLAYER`                    | empty                 | Player to send `/tpa` to                     |
 | `TPA_DELAY_MS`                  | `5000`                | Delay before first `/tpa`                    |
 | `TPA_RETRY`                     | `false`               | Retry `/tpa` on failure                      |
@@ -99,13 +117,33 @@ TPA_PLAYER=Steve
 npm start
 ```
 
+### Dashboard
+
+Start the bot and open <http://localhost:3099>. The colour, the face and the big word show what the bot is doing. You can send chat or commands, see its bag, and stop or start it.
+
+Only your own computer can open it. To use it from your phone, set `DASHBOARD_HOST=0.0.0.0` and a `DASHBOARD_PASSWORD`, and open `http://<your computer's address>:3099`. Leave the user name empty when the browser asks. The connection is not encrypted, so use this at home only and never open the port to the internet.
+
+With Docker, set the same two values and add this to the service in `docker-compose.yml`:
+
+```yaml
+    ports:
+      - "127.0.0.1:3099:3099"
+```
+
+### Discord alerts
+
+1. In your Discord server, open **Channel settings, Integrations, Webhooks** and create a webhook.
+2. Copy its link into `.env` as `DISCORD_WEBHOOK_URL=`.
+
+The link works like a password: anyone who has it can post in that channel. Never share it or commit it.
+
 ### Run the tests
 
 ```bash
 npm test
 ```
 
-The tests run the bot against a small fake server on your own computer. They take about two minutes and never connect to a real server.
+The tests run the bot against a small fake server on your own computer. They take about three minutes and never connect to a real server.
 
 ### Run 24/7 with PM2
 
@@ -142,6 +180,8 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 - **Essentials permissions:** the bot account needs `essentials.tpa`. Some servers block `/tpa` for new or unverified players, so an admin may need to promote or whitelist the bot.
 - **Teleport after reconnect:** the bot sends `/tpa` once per session, so it asks again after every reconnect. If this annoys the player, keep `TPA_RETRY=false` and consider increasing `RECONNECT_DELAY_MS`.
 - **Auto-accept safety:** keep `TPA_ACCEPT_WHITELIST` short (ideally 1 to 3 trusted players), because anyone on it can teleport to the bot's location. Leave `TPA_ACCEPT_ENABLED=false` if not needed. Player chat is ignored to prevent fake requests, and there is an hourly limit.
+- **Danger logout:** on servers with combat logging, leaving during a fight can kill the bot. Set `DANGER_HEALTH=0` there. Plugin NPCs are ignored, but the check cannot tell a friendly stranger from an enemy.
+- **Respawn actions:** after 3 deaths in 10 minutes the bot stops running the commands, because its usual spot is probably not safe.
 - **Resource pack:** many servers kick clients that ignore the request. The bot accepts by default without downloading anything. Set `ACCEPT_RESOURCE_PACK=false` to decline. A request sent while the bot is still joining is always accepted.
 - **Chat message formats:** Essentials messages differ between servers, plugins, and languages. If auto-accept doesn't trigger:
   1. Set `TPA_DEBUG_CHAT=true` and restart.
@@ -162,6 +202,12 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 - **Server rules:** many servers ban AFK bots or have anti-bot rules, so check the rules first. The anti-AFK features never move the bot, so position-based AFK checks may still kick it.
 
 ## Update history
+
+### v1.2.0 (2026-12-17)
+
+- New web dashboard on <http://localhost:3099>.
+- New Discord alerts, respawn actions and danger logout.
+- **Changed behaviour:** the bot now leaves when it is hit and has 6 health or less. Set `DANGER_HEALTH=0` to turn this off.
 
 ### v1.1.0 (2026-12-17)
 

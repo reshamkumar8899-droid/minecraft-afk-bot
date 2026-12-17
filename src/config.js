@@ -2,6 +2,7 @@
 
 const fileEnv = require('dotenv').config().parsed || {};
 const { warn, error } = require('./log');
+const hub = require('./hub');
 
 const env = process.env;
 
@@ -45,6 +46,21 @@ if (!['offline', 'microsoft'].includes(auth)) {
   warn(`AUTH="${auth}" is not supported, using "offline"`);
   auth = 'offline';
 }
+
+const list = (key, separator) =>
+  str(key)
+    .split(separator)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+// The link is a secret, so it is never printed, not even when it is wrong
+let discordWebhook = str('DISCORD_WEBHOOK_URL');
+if (discordWebhook && !/^(https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\/|http:\/\/127\.0\.0\.1:)/.test(discordWebhook)) {
+  warn('DISCORD_WEBHOOK_URL is not a Discord webhook link, alerts are off');
+  discordWebhook = '';
+}
+
+hub.setSecrets([str('PASSWORD'), discordWebhook, str('DASHBOARD_PASSWORD')]);
 
 let swingMinMs = num('ANTI_AFK_SWING_MIN_MS', 20000);
 let swingMaxMs = num('ANTI_AFK_SWING_MAX_MS', 45000);
@@ -91,11 +107,27 @@ module.exports = {
 
   // TPA (auto-accept)
   tpaAcceptEnabled: bool('TPA_ACCEPT_ENABLED', false),
-  tpaAcceptWhitelist: str('TPA_ACCEPT_WHITELIST')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean),
+  tpaAcceptWhitelist: list('TPA_ACCEPT_WHITELIST', ','),
   tpaAcceptMaxPerHour: Math.round(num('TPA_ACCEPT_MAX_PER_HOUR', 10)),
   tpaPatternsFile: str('TPA_PATTERNS_FILE', './tpa-patterns.json'),
   tpaDebugChat: bool('TPA_DEBUG_CHAT', false),
+
+  // Discord alerts
+  discordWebhook,
+
+  // After dying
+  respawnCommands: list('RESPAWN_COMMANDS', ';'),
+  respawnDelayMs: num('RESPAWN_DELAY_MS', 3000),
+
+  // Danger logout (0 = off)
+  dangerHealth: Math.min(19, num('DANGER_HEALTH', 6)),
+  dangerPlayerRadius: num('DANGER_PLAYER_RADIUS', 0),
+  dangerTrusted: list('DANGER_TRUSTED_PLAYERS', ','),
+  dangerRejoinMin: num('DANGER_REJOIN_MIN', 10),
+
+  // Dashboard
+  dashboardEnabled: bool('DASHBOARD_ENABLED', true),
+  dashboardHost: str('DASHBOARD_HOST') || '127.0.0.1',
+  dashboardPort: Math.round(num('DASHBOARD_PORT', 3099)),
+  dashboardPassword: str('DASHBOARD_PASSWORD'),
 };
