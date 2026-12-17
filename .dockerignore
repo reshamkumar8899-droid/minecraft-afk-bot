@@ -3,3 +3,4 @@ node_modules
 *.log
 .git
 .DS_Store
+test

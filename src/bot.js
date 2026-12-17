@@ -23,7 +23,6 @@ let reconnecting = false;
 let stopped = false;
 let delayMs = cfg.reconnectDelayMs;
 let reconnectTimer = null;
-let lastEatWarn = 0;
 
 const fmtReason = (r) => {
   if (r === undefined || r === null) return 'unknown';
@@ -37,14 +36,17 @@ const fmtReason = (r) => {
 
 // ------------------------------------------------------------- auto eat
 
-function setupAutoEat(b) {
+function setupAutoEat(session) {
+  const b = session.bot;
   b.loadPlugin(autoEatLoader);
 
   b.once('spawn', () => {
     try {
       const opts = {
         priority: 'saturation',
-        startAt: cfg.eatBelowFood,
+        minHunger: cfg.eatBelowFood, // eats while the food level is below this
+        minHealth: 0, // food level only: low health with a full food bar cannot be fixed by eating
+        strictErrors: false, // report problems through eatFail instead of hiding them
         bannedFood: [
           'rotten_flesh',
           'spider_eye',
@@ -55,23 +57,89 @@ function setupAutoEat(b) {
           'enchanted_golden_apple',
         ],
       };
-      if (typeof b.autoEat.setOpts === 'function') b.autoEat.setOpts(opts);
-      else Object.assign(b.autoEat.opts || (b.autoEat.opts = {}), opts);
+      b.autoEat.setOpts(opts);
 
-      b.autoEat.on('eatStart', (o) => log(`Eating ${o && o.food ? o.food.name : 'food'}`));
-      b.autoEat.on('eatFinish', (o) => log(`Finished eating ${o && o.food ? o.food.name : 'food'}`));
+      let failed = false;
+      b.autoEat.on('eatStart', (o) => {
+        failed = false;
+        log(`Eating ${o.food.name}`);
+      });
       b.autoEat.on('eatFail', (err) => {
-        // No food is normal for an AFK bot: warn at most once a minute, never crash
-        if (Date.now() - lastEatWarn > 60000) {
-          lastEatWarn = Date.now();
-          warn(`Auto-eat: ${err && err.message ? err.message : 'could not eat (no food?)'}`);
-        }
+        failed = true;
+        warn(`Auto-eat: ${err && err.message ? err.message : 'could not eat'}`);
+      });
+      // The plugin emits eatFinish after failures too
+      b.autoEat.on('eatFinish', (o) => {
+        if (!failed) log(`Finished eating ${o.food.name}`);
       });
       b.autoEat.enableAuto();
+      watchHunger(session);
       log(`Auto-eat enabled (eats below food level ${cfg.eatBelowFood})`);
     } catch (e) {
       warn(`Auto-eat setup failed: ${e.message}. Check that mineflayer-auto-eat is version 5.x.`);
     }
+  });
+}
+
+/**
+ * The plugin stays silent when there is nothing to eat, and stays "eating" forever if it fails to
+ * equip the food (which would also pause anti-AFK). Check once a minute and handle both.
+ */
+function watchHunger(session) {
+  const b = session.bot;
+  let wasEating = false;
+  session.timers.loop(
+    () => {
+      const eating = b.autoEat.isEating;
+      if (eating && wasEating) {
+        warn('Auto-eat was stuck, resetting it');
+        b.autoEat._eating = false;
+      } else if (!eating && b.food < cfg.eatBelowFood) {
+        const { bannedFood, priority } = b.autoEat.opts;
+        const edible = b.autoEat.findBestChoices(b.inventory.items(), priority);
+        if (edible.length === 0) {
+          warn(`Hungry (food level ${b.food}) but there is nothing to eat (never eaten: ${bannedFood.join(', ')})`);
+        }
+      }
+      wasEating = b.autoEat.isEating;
+    },
+    () => 60000,
+    'hunger check'
+  );
+}
+
+// -------------------------------------------------------- resource pack
+
+/**
+ * Many servers kick a client that never answers the resource pack request. Nothing is downloaded:
+ * the bot only tells the server that the pack was loaded (or declined).
+ */
+function setupResourcePack(session) {
+  const b = session.bot;
+  b.on('resourcePack', (first, second) => {
+    // The event is (url, id) or (id, url) depending on the version; the url is always a string
+    const id = typeof first === 'string' ? second : first;
+    // Before the bot is in the world (1.20.2+), mineflayer already accepts the pack by itself.
+    // A second answer can upset the server.
+    if (b._client.state === 'configuration') {
+      log('Resource pack accepted (while joining)');
+      return;
+    }
+    // mineflayer stores the pack id only after this event on older versions, so answer a moment later
+    session.timers.after(() => {
+      try {
+        if (cfg.acceptResourcePack) {
+          b.acceptResourcePack();
+          log('Resource pack accepted');
+        } else {
+          // Not b.denyResourcePack(): on 1.20.3+ it also sends a broken packet that drops the connection
+          b._client.write('resource_pack_receive', { uuid: id, hash: id, result: 1 });
+          log('Resource pack declined (ACCEPT_RESOURCE_PACK=false)');
+        }
+      } catch (e) {
+        warn(`Could not answer the resource pack request: ${e.message}`);
+      }
+    }, 50);
   });
 }
 
@@ -216,7 +284,8 @@ function connect() {
   };
   current = session;
 
-  setupAutoEat(b);
+  setupAutoEat(session);
+  setupResourcePack(session);
 
   // A slow or overloaded server can leave the connection stuck in the login step forever.
   // If we have not spawned after 60 seconds, give up and reconnect.

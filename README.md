@@ -6,6 +6,7 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 
 - **Auto login**: sends `/login <PASSWORD>` after spawn (also handles `/register` prompts)
 - **Auto eat**: eats when food drops below the threshold, prefers high-saturation food
+- **Resource pack**: accepts the server's resource pack, so servers that require one do not kick the bot
 - **Rotation**: rotates POV by 60 degrees on an interval
 - **Anti-AFK**: arm swing, sneak toggle, hotbar slot switch, optional chat command (never moves the bot)
 - **TPA outgoing**: sends `/tpa <PLAYER>` with optional retry
@@ -15,7 +16,7 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 
 ## Setup
 
-1. Install **Node.js 20+** (18 works but is end-of-life).
+1. Install **Node.js 22 or newer** (mineflayer needs it).
 2. Clone this repo and install dependencies:
 
    ```bash
@@ -64,11 +65,12 @@ TPA_PLAYER=Steve
 |---------------------------------|-----------------------|----------------------------------------------|
 | `HOST`                          | required              | Server address                               |
 | `MC_PORT`                       | `25565`               | Server port (`PORT` also works locally)      |
-| `USERNAME`                      | required              | Bot's in-game name                           |
+| `USERNAME`                      | required              | Bot's in-game name (`MC_USERNAME` also works and wins) |
 | `VERSION`                       | empty                 | Minecraft version; empty = auto-detect       |
 | `AUTH`                          | `offline`             | `offline` or `microsoft`                     |
 | `PASSWORD`                      | required              | Login password (sent as `/login <PASSWORD>`) |
 | `LOGIN_DELAY_MS`                | `2000`                | Delay after spawn before sending `/login`    |
+| `ACCEPT_RESOURCE_PACK`          | `true`                | Accept the server's resource pack            |
 | `EAT_BELOW_FOOD`                | `14`                  | Eat when food drops below this               |
 | `ROTATE_INTERVAL_MS`            | `5000`                | Rotation interval in ms                      |
 | `RECONNECT_DELAY_MS`            | `5000`                | Base reconnect delay in ms                   |
@@ -96,6 +98,14 @@ TPA_PLAYER=Steve
 ```bash
 npm start
 ```
+
+### Run the tests
+
+```bash
+npm test
+```
+
+The tests run the bot against a small fake server on your own computer. They take about two minutes and never connect to a real server.
 
 ### Run 24/7 with PM2
 
@@ -132,6 +142,7 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 - **Essentials permissions:** the bot account needs `essentials.tpa`. Some servers block `/tpa` for new or unverified players, so an admin may need to promote or whitelist the bot.
 - **Teleport after reconnect:** the bot sends `/tpa` once per session, so it asks again after every reconnect. If this annoys the player, keep `TPA_RETRY=false` and consider increasing `RECONNECT_DELAY_MS`.
 - **Auto-accept safety:** keep `TPA_ACCEPT_WHITELIST` short (ideally 1 to 3 trusted players), because anyone on it can teleport to the bot's location. Leave `TPA_ACCEPT_ENABLED=false` if not needed. Player chat is ignored to prevent fake requests, and there is an hourly limit.
+- **Resource pack:** many servers kick clients that ignore the request. The bot accepts by default without downloading anything. Set `ACCEPT_RESOURCE_PACK=false` to decline. A request sent while the bot is still joining is always accepted.
 - **Chat message formats:** Essentials messages differ between servers, plugins, and languages. If auto-accept doesn't trigger:
   1. Set `TPA_DEBUG_CHAT=true` and restart.
   2. Have the player send `/tpa` to the bot.
@@ -151,6 +162,16 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 - **Server rules:** many servers ban AFK bots or have anti-bot rules, so check the rules first. The anti-AFK features never move the bot, so position-based AFK checks may still kick it.
 
 ## Update history
+
+### v1.1.0 (2026-12-17)
+
+- Accepts the server's resource pack (`ACCEPT_RESOURCE_PACK`). Declining no longer drops the connection.
+- `EAT_BELOW_FOOD` now works. Before, the bot always used the plugin's own limit of 15.
+- Warns when the bot is hungry with nothing to eat, and recovers if eating gets stuck.
+- The `USERNAME` in `.env` is now used on Windows. Before, the Windows account name replaced it.
+- Auto-accept sends `/tpaccept <player>`, so a stranger's newer request cannot be accepted by mistake.
+- Requires Node.js 22+ (also in Docker), because mineflayer needs it.
+- Added automatic tests (`npm test`).
 
 ### v1.0.0 (2026-11-02)
 

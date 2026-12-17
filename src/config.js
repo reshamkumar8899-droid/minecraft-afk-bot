@@ -1,6 +1,6 @@
 'use strict';
 
-require('dotenv').config();
+const fileEnv = require('dotenv').config().parsed || {};
 const { warn, error } = require('./log');
 
 const env = process.env;
@@ -29,7 +29,12 @@ const bool = (key, def) => {
   return def;
 };
 
-const missing = ['HOST', 'USERNAME', 'PASSWORD'].filter((k) => !str(k));
+// Windows always sets its own USERNAME variable (the Windows account name) and dotenv never
+// overrides existing variables, so the value written in .env has to win for this one setting.
+const username = (str('MC_USERNAME') || fileEnv.USERNAME || str('USERNAME')).trim();
+
+const missing = ['HOST', 'PASSWORD'].filter((k) => !str(k));
+if (!username) missing.push('USERNAME');
 if (missing.length) {
   error(`Missing required setting(s): ${missing.join(', ')}. Add them to your .env file or your host's Variables tab.`);
   process.exit(1);
@@ -49,13 +54,16 @@ module.exports = {
   // Connection. MC_PORT is preferred because some hosts (e.g. Railway) may set their own PORT variable.
   host: str('HOST'),
   port: Math.round(num('MC_PORT', num('PORT', 25565))),
-  username: str('USERNAME'),
+  username,
   auth,
   version: str('VERSION') || undefined, // empty string must become undefined (auto-detect)
 
   // Login
   password: str('PASSWORD'),
   loginDelayMs: num('LOGIN_DELAY_MS', 2000),
+
+  // Resource pack
+  acceptResourcePack: bool('ACCEPT_RESOURCE_PACK', true),
 
   // Auto eat
   eatBelowFood: num('EAT_BELOW_FOOD', 14),

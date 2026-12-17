@@ -200,7 +200,9 @@ function handleRequest(name, position) {
   const owner = bot;
   timers.after(() => {
     if (!ready || bot !== owner) return;
-    owner.chat('/tpaccept');
+    // Naming the player matters: a plain /tpaccept accepts the newest request, which could be
+    // from a stranger who asked right after the trusted player.
+    owner.chat(`/tpaccept ${name}`);
     log(`TPA accepted: ${name}`);
   }, rand(1000, 3000));
 }
