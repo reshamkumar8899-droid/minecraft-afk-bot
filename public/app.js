@@ -34,6 +34,8 @@ function duration(ms) {
   return `${s} s`;
 }
 
+const clock = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
 // ---------------------------------------------------------------- phase
 
 function setPhase(next) {
@@ -136,8 +138,12 @@ function renderItems() {
 function renderSettings() {
   const s = state.settings;
   const back = s.dangerRejoinMin > 0 ? `and comes back after ${s.dangerRejoinMin} min` : 'and stays offline until you press Start';
+  const gear = s.armor && s.totem ? 'Wears its best armor and holds a totem.' : s.armor ? 'Wears its best armor.' : 'Holds a totem.';
   const rows = [
     [s.discord, 'Discord alerts', 'You get a message when something happens.', 'Add DISCORD_WEBHOOK_URL to get messages.'],
+    [s.discordControl, 'Discord control', 'You can use /status, /say, /stop and more in Discord.', 'Add DISCORD_BOT_TOKEN to control the bot from Discord.'],
+    [s.schedule.length, 'Scheduled commands', s.schedule.map((j) => `${j.label} (next at ${clock(j.next)})`).join(', '), 'Add SCHEDULED_COMMANDS, for example 09:00 /daily.'],
+    [s.armor || s.totem, 'Armor and totem', gear, 'It does not change its armor or totem.'],
     [s.respawnCommands.length, 'After dying', `Runs ${s.respawnCommands.join(', ')}`, 'Add RESPAWN_COMMANDS, for example /home afk.'],
     [s.dangerHealth, 'Low health', `Leaves when hit and health is ${s.dangerHealth} or less, ${back}.`, 'Set DANGER_HEALTH to leave when health is low.'],
     [s.dangerPlayerRadius, 'Unknown players', `Leaves when one comes within ${s.dangerPlayerRadius} blocks, ${back}.`, 'Set DANGER_PLAYER_RADIUS to leave when one comes close.'],
@@ -176,7 +182,7 @@ function addLine(listId, line) {
   const empty = list.querySelector('.empty');
   if (empty) empty.remove();
   const li = el('li', line.level || '');
-  li.append(el('time', '', new Date(line.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+  li.append(el('time', '', clock(line.at)));
   const text = el('span');
   if (line.level === 'warn' || line.level === 'error') text.append(el('span', 'tag', line.level === 'warn' ? 'Warning: ' : 'Error: '));
   text.append(line.text);

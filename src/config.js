@@ -60,7 +60,7 @@ if (discordWebhook && !/^(https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\/|
   discordWebhook = '';
 }
 
-hub.setSecrets([str('PASSWORD'), discordWebhook, str('DASHBOARD_PASSWORD')]);
+hub.setSecrets([str('PASSWORD'), discordWebhook, str('DISCORD_BOT_TOKEN'), str('DASHBOARD_PASSWORD')]);
 
 let swingMinMs = num('ANTI_AFK_SWING_MIN_MS', 20000);
 let swingMaxMs = num('ANTI_AFK_SWING_MAX_MS', 45000);
@@ -114,6 +114,15 @@ module.exports = {
 
   // Discord alerts
   discordWebhook,
+
+  // Discord control
+  discordBotToken: str('DISCORD_BOT_TOKEN'),
+  discordAllowedUsers: list('DISCORD_ALLOWED_USERS', ','),
+
+  // Scheduled commands and gear
+  scheduledCommands: list('SCHEDULED_COMMANDS', ';'),
+  autoArmor: bool('AUTO_ARMOR', true),
+  autoTotem: bool('AUTO_TOTEM', true),
 
   // After dying
   respawnCommands: list('RESPAWN_COMMANDS', ';'),

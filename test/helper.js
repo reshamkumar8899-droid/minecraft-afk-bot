@@ -44,7 +44,7 @@ async function setup(t, env = {}) {
   const server = mc.createServer({ 'online-mode': false, port: 0, host: '127.0.0.1', version: VERSION });
   await once(server, 'listening');
 
-  const seen = { joins: [], chat: [], looks: [], swings: 0, uses: 0, packs: [], errors: [] };
+  const seen = { joins: [], chat: [], looks: [], swings: 0, uses: 0, clicks: 0, packs: [], errors: [] };
   let client = null;
 
   server.on('playerJoin', (c) => {
@@ -58,6 +58,7 @@ async function setup(t, env = {}) {
     c.on('look', (p) => seen.looks.push(p.yaw));
     c.on('position_look', (p) => seen.looks.push(p.yaw));
     c.on('arm_animation', () => (seen.swings += 1));
+    c.on('window_click', () => (seen.clicks += 1));
     c.on('use_item', () => (seen.uses += 1));
     c.on('resource_pack_receive', (p) => seen.packs.push(p.result));
 
@@ -108,6 +109,11 @@ async function setup(t, env = {}) {
       TPA_ACCEPT_WHITELIST: '',
       TPA_PATTERNS_FILE: './tpa-patterns.json',
       DISCORD_WEBHOOK_URL: '',
+      DISCORD_BOT_TOKEN: '',
+      DISCORD_ALLOWED_USERS: '',
+      SCHEDULED_COMMANDS: '',
+      AUTO_ARMOR: 'true',
+      AUTO_TOTEM: 'true',
       RESPAWN_COMMANDS: '',
       DANGER_HEALTH: '0',
       DANGER_PLAYER_RADIUS: '0',
@@ -136,6 +142,13 @@ async function setup(t, env = {}) {
     output: () => output,
     client: () => client,
     system: (s) => client.write('system_chat', { content: text(s), isActionBar: false }),
+    give: (slot, name, count = 1) =>
+      client.write('set_slot', {
+        windowId: 0,
+        stateId: 1,
+        slot,
+        item: { itemCount: count, itemId: mcData.itemsByName[name].id, addedComponentCount: 0, removedComponentCount: 0, components: [], removeComponents: [] },
+      }),
     loggedIn: () => waitFor(() => output.includes('Logged in.'), 'login to finish'),
   };
 }

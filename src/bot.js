@@ -10,6 +10,8 @@ const tpa = require('./tpa');
 const hub = require('./hub');
 const { alert } = require('./notify');
 const safety = require('./safety');
+const gear = require('./gear');
+const { Schedule, run: runSchedule } = require('./schedule');
 
 const MAX_DELAY_MS = 60000;
 const LOGIN_DONE_DELAY_MS = 3000;
@@ -20,6 +22,8 @@ const ROTATE_STEP = 60 * DEG;
 const LOGIN_PROMPT = /(\/login|please\s+log\s?in|you must (?:log ?in|login)|login (?:to|with)|please authenticate)/i;
 const REGISTER_PROMPT = /(\/register|please\s+register|you must register|register (?:to|with))/i;
 const LOGIN_SUCCESS = /(successful login|successfully (?:logged in|authenticated|registered)|logged in successfully|registered successfully|you(?:'ve| have) been logged in)/i;
+
+const schedule = new Schedule(cfg.scheduledCommands); // survives reconnects
 
 let current = null; // the active session
 let reconnecting = false;
@@ -186,6 +190,8 @@ function markLoggedIn(session) {
   startRotation(session);
   antiAfk.start(session.bot);
   tpa.onLogin();
+  gear.run(session);
+  runSchedule(schedule, session);
 }
 
 function sendLogin(session) {
@@ -385,23 +391,23 @@ function leaveBecauseOfDanger(reason) {
   }
 }
 
-// --------------------------------------------- used by the dashboard
+// --------------------------------- used by the dashboard and Discord
 // These return a message when something is not possible, otherwise nothing.
 
-function pause() {
+function pause(source = 'the dashboard') {
   if (stopped) return 'The bot is already stopped';
-  log('Stopped from the dashboard');
+  log(`Stopped from ${source}`);
   stopped = true;
   disconnectNow('stopped');
   away = null;
-  alert('info', 'The bot was stopped', 'Stopped from the dashboard.');
+  alert('info', 'The bot was stopped', `Stopped from ${source}.`);
   return undefined;
 }
 
 /** Starts a stopped bot, or skips the waiting time before the next attempt. */
-function resume() {
+function resume(source = 'the dashboard') {
   if (current) return 'The bot is already running';
-  log('Started from the dashboard');
+  log(`Started from ${source}`);
   if (reconnectTimer) clearTimeout(reconnectTimer);
   delayMs = cfg.reconnectDelayMs;
   failedTries = 0;
@@ -409,13 +415,13 @@ function resume() {
   return undefined;
 }
 
-function say(value) {
+function say(value, source = 'the dashboard') {
   const text = typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u00a7]+/g, ' ').trim() : '';
   if (!text) return 'Write a message first';
   if (text.length > 256) return 'The message is too long (256 characters at most)';
   if (!current || !current.loggedIn) return 'The bot is not online';
   current.bot.chat(text);
-  log(`Sent from the dashboard: ${text}`);
+  log(`Sent from ${source}: ${text}`);
   return undefined;
 }
 
@@ -452,6 +458,10 @@ function getState() {
     items: b && b.inventory ? b.inventory.items().map((i) => ({ name: i.displayName, count: i.count })) : [],
     settings: {
       discord: Boolean(cfg.discordWebhook),
+      discordControl: Boolean(cfg.discordBotToken && cfg.discordAllowedUsers.length),
+      schedule: schedule.list(),
+      armor: cfg.autoArmor,
+      totem: cfg.autoTotem,
       respawnCommands: cfg.respawnCommands,
       dangerHealth: cfg.dangerHealth,
       dangerPlayerRadius: cfg.dangerPlayerRadius,

@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { setup, waitFor, mcData, PACK_ID } = require('./helper');
+const { setup, waitFor, PACK_ID } = require('./helper');
 
 test('logs in once, then rotates and swings', async (t) => {
   const s = await setup(t);
@@ -62,8 +62,7 @@ for (const [setting, results] of [['true', [3, 0]], ['false', [1]]]) {
 test('eats below the configured food level, not before', async (t) => {
   const s = await setup(t, { EAT_BELOW_FOOD: '10' });
   await s.loggedIn();
-  const slot = { itemCount: 5, itemId: mcData.itemsByName.bread.id, addedComponentCount: 0, removedComponentCount: 0, components: [], removeComponents: [] };
-  s.client().write('set_slot', { windowId: 0, stateId: 1, slot: 36, item: slot });
+  s.give(36, 'bread', 5);
   s.client().write('update_health', { health: 10, food: 12, foodSaturation: 0 });
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal(s.seen.uses, 0, 'food level 12 is still above the setting (10)');

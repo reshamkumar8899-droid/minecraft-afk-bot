@@ -16,6 +16,9 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 
 - **Dashboard**: a local web page that shows what the bot is doing, with chat and a stop/start button
 - **Discord alerts**: a message when the bot goes online, is disconnected, dies, is hungry or leaves because of danger
+- **Discord control**: `/status`, `/bag`, `/say`, `/stop` and `/start`, only for the people you choose
+- **Scheduled commands**: runs commands such as `/daily` at a set time or every few minutes
+- **Armor and totem**: wears its best armor, keeps a totem in its off hand, and tells you when a totem is used
 - **Respawn actions**: runs commands such as `/home afk` after dying
 - **Danger logout**: leaves the server when health drops low or an unknown player comes close
 
@@ -90,6 +93,11 @@ TPA_PLAYER=Steve
 | `ANTI_AFK_COMMAND_INTERVAL_MIN` | `10`                  | Command interval in minutes                  |
 | `LOG_ANTI_AFK`                  | `true`                | Log anti-AFK actions                         |
 | `DISCORD_WEBHOOK_URL`           | empty                 | Discord webhook for alerts; empty = off      |
+| `DISCORD_BOT_TOKEN`             | empty                 | Discord bot token for control from Discord; empty = off |
+| `DISCORD_ALLOWED_USERS`         | empty                 | Comma-separated Discord user IDs that may control the bot |
+| `SCHEDULED_COMMANDS`            | empty                 | For example `09:00 /daily; every 30m /sell all` |
+| `AUTO_ARMOR`                    | `true`                | Wear the best armor                          |
+| `AUTO_TOTEM`                    | `true`                | Keep a totem in the off hand                 |
 | `RESPAWN_COMMANDS`              | empty                 | Commands to run after dying, separated by `;` |
 | `RESPAWN_DELAY_MS`              | `3000`                | Delay before the first respawn command       |
 | `DANGER_HEALTH`                 | `6`                   | Leave when hit and health is this or lower (20 = full); `0` = off |
@@ -136,6 +144,28 @@ With Docker, set the same two values and add this to the service in `docker-comp
 2. Copy its link into `.env` as `DISCORD_WEBHOOK_URL=`.
 
 The link works like a password: anyone who has it can post in that channel. Never share it or commit it.
+
+### Discord control
+
+1. Open the [Discord developer portal](https://discord.com/developers/applications), click **New Application**, and open **Bot**.
+2. Click **Reset Token** and copy the token into `.env` as `DISCORD_BOT_TOKEN=`.
+3. Open **OAuth2, URL Generator**, tick `bot` and `applications.commands`, open the link it makes, and add the bot to your server. It needs no permissions.
+4. In Discord, turn on **Settings, Advanced, Developer Mode**. Right-click your own name, click **Copy User ID**, and put it in `.env` as `DISCORD_ALLOWED_USERS=`.
+5. Restart the bot and type `/status` in your server.
+
+Only you can see the answers. Use a Discord application made just for this bot, because the bot replaces that application's slash commands. The token works like a password, so never share it. Everyone in `DISCORD_ALLOWED_USERS` can run any command the Minecraft account can run.
+
+### Scheduled commands
+
+Separate the entries with `;`:
+
+```
+SCHEDULED_COMMANDS=09:00 /daily; every 30m /sell all
+```
+
+- `09:00` uses the clock of the computer the bot runs on (24-hour time).
+- `every` takes seconds, minutes or hours (`90s`, `30m`, `2h`), and 10 seconds is the minimum.
+- A command that was due while the bot was offline runs once when it is back.
 
 ### Run the tests
 
@@ -202,6 +232,12 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 - **Server rules:** many servers ban AFK bots or have anti-bot rules, so check the rules first. The anti-AFK features never move the bot, so position-based AFK checks may still kick it.
 
 ## Update history
+
+### v1.3.0 (2026-12-17)
+
+- New Discord control with slash commands.
+- New scheduled commands.
+- New automatic armor and totem, on by default. Turn them off with `AUTO_ARMOR=false` and `AUTO_TOTEM=false`.
 
 ### v1.2.0 (2026-12-17)
 
