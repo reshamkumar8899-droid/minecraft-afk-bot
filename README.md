@@ -2,6 +2,14 @@
 
 [![Tests](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/actions/workflows/test.yml/badge.svg)](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/actions/workflows/test.yml)
 
+**A free Minecraft AFK bot that keeps your account online 24/7.** It logs in by itself (AuthMe, nLogin and other login plugins), eats, stays AFK without moving, and reconnects after a kick. You set it up in 2 steps on a web page, without coding, and can run it on your PC or on free hosting.
+
+![Minecraft AFK Bot: the dashboard of a bot that is online](docs/social.png)
+
+Works with **Minecraft Java Edition** servers from 1.8 up to the newest versions that [mineflayer](https://github.com/PrismarineJS/mineflayer) supports, cracked (offline) or with a Microsoft account. Bedrock Edition is not supported.
+
+### In more detail
+
 A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://github.com/PrismarineJS/mineflayer). It joins a server, logs in with `/login`, eats automatically, rotates its view, performs harmless anti-AFK actions **without ever moving**, optionally sends `/tpa` to a player, optionally auto-accepts `/tpa` from a whitelist, and reconnects by itself after disconnects.
 
 ## Features
@@ -25,7 +33,15 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 - **Respawn actions**: runs commands such as `/home afk` after dying
 - **Danger logout**: leaves the server when health drops low or an unknown player comes close
 
-![The dashboard](docs/dashboard.png)
+### The dashboard
+
+See if your bot is online, its health and food, and send chat messages:
+
+![The dashboard shows that the bot is online, with health, food and a chat box](docs/dashboard.png)
+
+Read what the server says, what the bot did, and what is in its bag:
+
+![The dashboard shows the server chat, the bot's log and its items](docs/dashboard-chat.png)
 
 ## Easy setup
 
@@ -54,7 +70,13 @@ Run the same command again to update the bot. Your settings stay. Both commands 
 3. Type the server IP and a bot name, or click **Pick for me**. Under **Server login**, click **No, it is new** or **Yes, it has a password**.
 4. Click **This computer**. The bot joins your server.
 
-![The setup page](docs/setup.png)
+**Step 1:** type the server IP and a bot name, and answer the login question.
+
+![Step 1 of the setup: server IP, bot name and server login](docs/setup.png)
+
+**Step 2:** choose where the bot lives. **This computer** starts it right away, **The internet** shows the free hosting steps.
+
+![Step 2 of the setup: this computer or the internet](docs/step2.png)
 
 The page checks if the server is awake. For a new bot it makes a password, and the bot types `/register` and `/login` by itself. If the bot already has a password on that server, click **Yes, it has a password** and type it. If a server wants an email to register, join once yourself with the bot's name and register it; the bot then logs in by itself.
 
@@ -68,7 +90,11 @@ The setup and Settings pages work only on the computer the bot runs on. They nev
 
 ## Free hosting, day and night
 
-On the setup page, click **The internet** and follow the steps there. On a running bot, click **Run 24/7** at the top of the dashboard. The page makes one code with all your settings, which you paste on the hosting site as a variable named `BOT_SETUP`.
+On the setup page, click **The internet** and follow the steps there. Each step has a button that opens the site or copies what you need:
+
+<img src="docs/hosting.png" alt="The free hosting guide: pick Bot-Hosting, Botkeep or Railway and tick off four steps" width="560">
+
+ On a running bot, click **Run 24/7** at the top of the dashboard. The page makes one code with all your settings, which you paste on the hosting site as a variable named `BOT_SETUP`.
 
 | Site | Free offer (December 2026) | Good to know |
 |---|---|---|
