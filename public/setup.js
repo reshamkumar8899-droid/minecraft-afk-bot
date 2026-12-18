@@ -136,6 +136,28 @@ function makePassword() {
   return password;
 }
 
+// ------------------------------------------- step 1: the login plugin
+
+/** True when the bot already has a password on this server. */
+const known = () => $('is-old').getAttribute('aria-pressed') === 'true';
+
+function setKnown(yes, said = true) {
+  $('is-old').setAttribute('aria-pressed', yes);
+  $('is-new').setAttribute('aria-pressed', !yes);
+  $('password-box').hidden = !yes;
+  $('new-note').hidden = yes;
+  if (!said) return;
+  if (yes) {
+    talk(hasPassword ? 'I remember my password. Type a new one only if it changed.' : 'Okay! Type the password I use for /login.', 'joining');
+    $('password').focus();
+  } else {
+    $('password').value = '';
+    talk('Great! I make a password and register by myself.', 'joining');
+  }
+}
+$('is-new').addEventListener('click', () => setKnown(false));
+$('is-old').addEventListener('click', () => setKnown(true));
+
 $('step1').addEventListener('submit', (e) => {
   e.preventDefault();
   const { HOST } = readAddress($('server').value);
@@ -146,18 +168,21 @@ $('step1').addEventListener('submit', (e) => {
   } else if (!/^\w{3,16}$/.test(name)) {
     return oops('The name needs 3 to 16 letters or numbers, and no spaces.', $('name'));
   }
-  if (!$('password').value && !hasPassword && $('auth').value === 'offline' && !madePassword) madePassword = makePassword();
+  const typed = $('password').value;
+  if (known() && !typed && !hasPassword) return oops('Type the password the bot uses for /login. Or click "No, it is new".', $('password'));
+  if (known() && /\s/.test(typed)) return oops('A password cannot have spaces.', $('password'));
+  if (!known() && !madePassword) madePassword = makePassword();
   return showStep2();
 });
 
 // ------------------------------------------------------- step 2: the home
 
-const password = () => $('password').value || $('code-password').value || (hasPassword ? '' : madePassword);
+const password = () => (known() ? $('password').value || $('code-password').value : madePassword);
 
 function answers() {
   const body = { ...readAddress($('server').value), USERNAME: $('name').value.trim(), AUTH: $('auth').value };
-  if ($('password').value) body.PASSWORD = $('password').value;
-  else if (madePassword && !hasPassword) body.PASSWORD = madePassword;
+  if (!known()) body.PASSWORD = madePassword;
+  else if ($('password').value) body.PASSWORD = $('password').value;
   return body;
 }
 
@@ -171,7 +196,7 @@ function show(id) {
 function showStep2() {
   $('title').textContent = 'Where should I live?';
   talk('Pick one. You can change it later.', 'online');
-  $('made').hidden = !madePassword || hasPassword || Boolean($('password').value);
+  $('made').hidden = known();
   $('made-password').textContent = madePassword;
   $('here').disabled = false;
   show('step2');
@@ -210,7 +235,7 @@ $('online').addEventListener('click', () => {
 
 /** All settings in one code, so that nothing has to be typed on the hosting site. */
 function makeCode() {
-  if (hasPassword && !password()) {
+  if (known() && !password()) {
     oops('Type the bot\'s password first.', $('code-password'));
     return '';
   }
@@ -225,7 +250,7 @@ function makeCode() {
 
 function showGuide(host, button) {
   for (const other of $('host-list').children) other.setAttribute('aria-pressed', other === button);
-  $('ask-password').hidden = !hasPassword || Boolean($('password').value);
+  $('ask-password').hidden = !known() || Boolean($('password').value);
   const steps = host.steps.map(({ text, open, copy, code }) => {
     const li = el('li');
     const box = el('div');
@@ -309,6 +334,7 @@ $('host-list').append(
     $('name').value = values.USERNAME;
     $('auth').value = values.AUTH;
     if (hasPassword) $('password').placeholder = 'Saved. Type to change it';
+    setKnown(hasPassword, false);
     $('dashboard').hidden = first;
     if (first) {
       show('step1');

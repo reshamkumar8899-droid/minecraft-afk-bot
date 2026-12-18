@@ -167,6 +167,11 @@ main > #step2:not(.hero) { width: 100%; margin: 0; padding: 0; }
 .wide { grid-column: 1 / -1; }
 .wide summary { margin: 0; font: 600 16px Figtree, sans-serif; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 18px 26px; margin-top: 18px; }
+.login p { margin: 6px 0 0; font-weight: 600; }
+.login .login-title { margin: 0; font: 400 25px/1.1 Bagel, sans-serif; }
+.choice { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.choice .soft[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.login .field { max-width: 440px; margin-top: 14px; }
 .huge { display: block; width: 100%; padding: 20px; font-size: 24px; }
 .homes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; }
 .three { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); margin-bottom: 26px; }

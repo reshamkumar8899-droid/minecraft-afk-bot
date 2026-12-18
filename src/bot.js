@@ -26,6 +26,10 @@ const ROTATE_STEP = 60 * DEG;
 const LOGIN_PROMPT = /((?<![\w./])\/login\b|please\s+log\s?in|you must (?:log ?in|login)|login (?:to|with)|please authenticate)/i;
 const REGISTER_PROMPT = /((?<![\w./])\/register\b|please\s+register|you must register|register (?:to|with))/i;
 const LOGIN_SUCCESS = /(successful login|successfully (?:logged in|authenticated|registered)|logged in successfully|registered successfully|you(?:'ve| have) been logged in)/i;
+// Login plugins differ: some want the password once, some an email, some a captcha code first
+const REGISTER_ONCE = /\/(?:register|reg)\s+<[^<>]+>(?!\s*[<[(])/i;
+const REGISTER_EMAIL = /\/(?:register|reg)\s+(?:<[^<>]+>\s+)?<[^<>]*e-?mail[^<>]*>/i;
+const CAPTCHA = /(?<![\w./])\/captcha\s+([A-Za-z0-9]{3,12})\b/i;
 const WRONG_PASSWORD = /((?:wrong|incorrect|invalid) password|password (?:is|was) (?:wrong|incorrect|invalid))/i;
 
 // Packets that only exist while playing. Sent while a proxy moves the bot to another server, they break the connection.
@@ -285,14 +289,21 @@ function sendLogin(session) {
   session.timers.after(() => markLoggedIn(session), LOGIN_DONE_DELAY_MS);
 }
 
-function sendRegister(session) {
+function sendRegister(session, prompt = '') {
   if (session !== current || session.registerSent) return;
   if (!cfg.password) {
     sendLogin(session);
     return;
   }
+  if (REGISTER_EMAIL.test(prompt)) {
+    session.registerSent = true;
+    warn('The server wants an email address to register. Join once yourself with the bot name and register it.');
+    alert('bad', 'The server wants an email to register', `Join the server once yourself as ${cfg.username}, register with the bot's password and your email, then start the bot again.`);
+    return;
+  }
   session.registerSent = true;
-  session.bot.chat(`/register ${cfg.password} ${cfg.password}`);
+  session.registerPrompt = prompt;
+  session.bot.chat(REGISTER_ONCE.test(prompt) ? `/register ${cfg.password}` : `/register ${cfg.password} ${cfg.password}`);
   log('Register command sent (the server asked to register)');
   session.timers.after(() => markLoggedIn(session), LOGIN_DONE_DELAY_MS);
 }
@@ -301,7 +312,21 @@ function sendRegister(session) {
 function onLoginMessage(session, text) {
   if (session.authenticated || (session.onlineSince && Date.now() - session.onlineSince > 60000)) return;
   const tried = session.loginSent || session.registerSent;
-  if (tried && LOGIN_SUCCESS.test(text)) {
+  const captcha = CAPTCHA.exec(text);
+  if (captcha && session.captcha !== captcha[1]) {
+    // Type the code, then the login or register again, because the first one did not count
+    session.captcha = captcha[1];
+    session.bot.chat(`/captcha ${captcha[1]}`);
+    log('Captcha code sent');
+    session.timers.after(() => {
+      if (session !== current || session.authenticated || !tried) return;
+      const wasRegister = session.registerSent && !session.loginSent;
+      session.loginSent = false;
+      session.registerSent = false;
+      if (wasRegister) sendRegister(session, session.registerPrompt);
+      else sendLogin(session);
+    }, 1500);
+  } else if (tried && LOGIN_SUCCESS.test(text)) {
     session.authenticated = true;
     markLoggedIn(session);
   } else if (tried && WRONG_PASSWORD.test(text)) {
@@ -311,7 +336,7 @@ function onLoginMessage(session, text) {
     }
     session.wrongPassword = true;
   } else if (!session.loginSent && LOGIN_PROMPT.test(text)) sendLogin(session);
-  else if (!session.registerSent && REGISTER_PROMPT.test(text)) sendRegister(session);
+  else if (!session.registerSent && REGISTER_PROMPT.test(text)) sendRegister(session, text);
 }
 
 // ------------------------------------------------------------ lifecycle
@@ -455,6 +480,16 @@ function connect() {
       if (position !== 'game_info') hub.add('chat', String(message).replace(/\u00a7[0-9a-fk-orx]/gi, ''));
       // Players can write anything, so only messages from the server count
       if (fromServer(b, position)) onLoginMessage(session, String(message));
+    } catch (e) {
+      warn(`Login handler error: ${e.message}`);
+    }
+  });
+
+  // Some login plugins show the prompt only as big text on the screen
+  b.on('title', (title) => {
+    try {
+      const said = typeof title === 'string' ? title : JSON.stringify(title);
+      onLoginMessage(session, String(said).replace(/\u00a7[0-9a-fk-orx]/gi, ''));
     } catch (e) {
       warn(`Login handler error: ${e.message}`);
     }

@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { setup, waitFor, PACK_ID } = require('./helper');
+const { setup, waitFor, text, PACK_ID } = require('./helper');
 
 test('logs in once, then rotates and swings', async (t) => {
   const s = await setup(t);
@@ -20,6 +20,39 @@ test('registers when the server asks for it', async (t) => {
   s.system('Please register using /register <password> <password>');
   await s.loggedIn();
   assert.deepEqual(s.seen.chat, ['/register secret123 secret123']);
+});
+
+test('registers with one password when the server shows it that way', async (t) => {
+  const s = await setup(t, { LOGIN_DELAY_MS: '3000' });
+  await waitFor(() => s.output().includes('Spawned'), 'spawn');
+  s.system('Register with: /register <password>');
+  await s.loggedIn();
+  assert.deepEqual(s.seen.chat, ['/register secret123']);
+});
+
+test('registers when the prompt is only a title on the screen', async (t) => {
+  const s = await setup(t, { LOGIN_DELAY_MS: '3000' });
+  await waitFor(() => s.output().includes('Spawned'), 'spawn');
+  s.client().write('set_title_text', { text: text('/register <password> <password>') });
+  await s.loggedIn();
+  assert.deepEqual(s.seen.chat, ['/register secret123 secret123']);
+});
+
+test('types the captcha code, then logs in again', async (t) => {
+  const s = await setup(t, { LOGIN_DELAY_MS: '200' });
+  await waitFor(() => s.seen.chat.includes('/login secret123'), 'the first login');
+  s.system('To log in you have to solve a captcha code, please use the command: /captcha T3RT5');
+  await waitFor(() => s.seen.chat.length === 3, 'the captcha and a second login');
+  assert.deepEqual(s.seen.chat, ['/login secret123', '/captcha T3RT5', '/login secret123']);
+});
+
+test('does not guess when the server wants an email to register', async (t) => {
+  const s = await setup(t, { LOGIN_DELAY_MS: '1500' });
+  await waitFor(() => s.output().includes('Spawned'), 'spawn');
+  s.system('Please register with /register <password> <email>');
+  await waitFor(() => s.output().includes('wants an email'), 'the warning');
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.deepEqual(s.seen.chat, []);
 });
 
 test('sends /tpa to the configured player', async (t) => {

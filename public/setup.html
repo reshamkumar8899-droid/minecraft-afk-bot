@@ -33,13 +33,22 @@
           <button type="button" class="soft" id="surprise">Pick for me</button>
         </span>
       </div>
+      <div class="wide login" role="group" aria-labelledby="login-title">
+        <p class="login-title" id="login-title">Server login</p>
+        <p id="login-ask">Most servers want new players to type /register, then /login. Has this bot played on this server before?</p>
+        <div class="choice">
+          <button type="button" class="soft" id="is-new" aria-pressed="true">No, it is new</button>
+          <button type="button" class="soft" id="is-old" aria-pressed="false">Yes, it has a password</button>
+        </div>
+        <p id="new-note">Easy! I make a password and type /register and /login for you.</p>
+        <div class="field" id="password-box" hidden>
+          <label for="password">Its /login password</label>
+          <input id="password" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" placeholder="ex: MyPass123">
+        </div>
+      </div>
       <details class="wide" id="extra">
-        <summary>This bot has played here before, or uses Microsoft</summary>
+        <summary>I bought Minecraft (Microsoft account)</summary>
         <div class="pair">
-          <div class="field">
-            <label for="password">Password it uses for /login</label>
-            <input id="password" type="password" autocomplete="new-password" placeholder="Empty = I make one for you">
-          </div>
           <div class="field">
             <label for="auth">Account</label>
             <select id="auth">

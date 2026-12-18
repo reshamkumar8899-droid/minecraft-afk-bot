@@ -6,7 +6,7 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 
 ## Features
 
-- **Auto login**: sends `/login <PASSWORD>` after spawn (also handles `/register` prompts)
+- **Auto login**: works with login plugins such as AuthMe, nLogin and LoginSecurity. Sends `/login <PASSWORD>` after spawn, registers when asked (`/register <pw> <pw>` or `/register <pw>`), types captcha codes, and also reads prompts that only show as a title on the screen
 - **Auto eat**: eats when food drops below the threshold, prefers high-saturation food
 - **Resource pack**: accepts the server's resource pack, so servers that require one do not kick the bot
 - **Rotation**: rotates POV by 60 degrees on an interval
@@ -31,12 +31,12 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 
 1. [Download the bot](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/archive/refs/heads/main.zip), right-click the ZIP file and choose **Extract All**.
 2. Open the folder and double-click **`Start Bot`**. It installs what is missing, including Node.js if you agree, and opens a page in your browser.
-3. Type the server IP and a bot name, or click **Pick for me**.
+3. Type the server IP and a bot name, or click **Pick for me**. Under **Server login**, click **No, it is new** or **Yes, it has a password**.
 4. Click **This computer**. The bot joins your server.
 
 ![The setup page](docs/setup.png)
 
-The page checks if the server is awake and makes a password for the bot. If the bot already has a password on that server, open **This bot has played here before** and type it there.
+The page checks if the server is awake. For a new bot it makes a password, and the bot types `/register` and `/login` by itself. If the bot already has a password on that server, click **Yes, it has a password** and type it. If a server wants an email to register, join once yourself with the bot's name and register it; the bot then logs in by itself.
 
 Next time, double-click `Start Bot` again. The bot runs as long as its window is open. To change something, click **Settings** on the dashboard.
 
@@ -271,6 +271,8 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 
 - Fix: on Railway the bot used Railway's own port instead of the Minecraft port.
 - Every change is now tested on Linux and Windows on GitHub.
+- The setup page asks about the server login: a new bot gets a password, or you type the one it has.
+- Login works with more plugins: `/register` with one password, captcha codes, prompts shown as a title, and a clear message when a server wants an email.
 - New two-step setup with a talking jelly: type the server IP and a name, then choose where the bot lives.
 - The page tells if the server is awake, can pick a name, and makes a password for the bot.
 - Step-by-step guide for free hosting, with one code (`BOT_SETUP`) instead of a list of settings.
