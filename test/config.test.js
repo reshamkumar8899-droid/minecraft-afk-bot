@@ -46,3 +46,11 @@ test('"false" really means false and bad numbers use the default', (t) => {
   assert.equal(cfg.acceptResourcePack, false);
   assert.equal(cfg.eatBelowFood, 14);
 });
+
+test('the port a hosting site sets for itself is not the Minecraft port', (t) => {
+  const code = Buffer.from(JSON.stringify({ HOST: 'h', MC_USERNAME: 'B', PASSWORD: 'p' })).toString('base64url');
+  assert.equal(load(t, '', { BOT_SETUP: code, PORT: '8080' }).port, 25565);
+  assert.equal(load(t, 'HOST=h\nPASSWORD=p\nUSERNAME=A\n', { RAILWAY_ENVIRONMENT: 'production', PORT: '8080' }).port, 25565);
+  assert.equal(load(t, 'HOST=h\nPASSWORD=p\nUSERNAME=A\nPORT=25570\n').port, 25570, 'PORT still works at home');
+  assert.equal(load(t, '', { BOT_SETUP: code, PORT: '8080', MC_PORT: '25580' }).port, 25580);
+});

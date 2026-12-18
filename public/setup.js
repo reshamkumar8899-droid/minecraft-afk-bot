@@ -216,6 +216,7 @@ function makeCode() {
   }
   const { USERNAME, ...settings } = { ...saved, ...answers(), PASSWORD: password() };
   settings.MC_USERNAME = USERNAME; // some hosting sites use USERNAME for something else
+  settings.MC_PORT ||= '25565'; // and PORT for their own use
   if (settings.TPA_ACCEPT_WHITELIST) settings.TPA_ACCEPT_ENABLED = 'true';
   for (const key of Object.keys(settings)) if (!settings[key]) delete settings[key];
   const bytes = new TextEncoder().encode(JSON.stringify(settings));

@@ -91,9 +91,9 @@ if (swingMinMs > swingMaxMs) [swingMinMs, swingMaxMs] = [swingMaxMs, swingMinMs]
 module.exports = {
   missing, // src/main.js decides what to do about it
 
-  // Connection. MC_PORT is preferred because some hosts (e.g. Railway) may set their own PORT variable.
+  // Connection. Hosting sites (e.g. Railway) set PORT for their own use, so there only MC_PORT counts.
   host: str('HOST'),
-  port: Math.round(num('MC_PORT', num('PORT', 25565))),
+  port: Math.round(num('MC_PORT', env.BOT_SETUP || env.RAILWAY_ENVIRONMENT ? 25565 : num('PORT', 25565))),
   username,
   auth,
   version: str('VERSION') || undefined, // empty string must become undefined (auto-detect)

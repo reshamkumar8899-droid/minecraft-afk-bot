@@ -1,5 +1,7 @@
 # Minecraft AFK Bot
 
+[![Tests](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/actions/workflows/test.yml/badge.svg)](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/actions/workflows/test.yml)
+
 A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://github.com/PrismarineJS/mineflayer). It joins a server, logs in with `/login`, eats automatically, rotates its view, performs harmless anti-AFK actions **without ever moving**, optionally sends `/tpa` to a player, optionally auto-accepts `/tpa` from a whitelist, and reconnects by itself after disconnects.
 
 ## Features
@@ -267,6 +269,8 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 
 ### v1.5.0 (2026-12-18)
 
+- Fix: on Railway the bot used Railway's own port instead of the Minecraft port.
+- Every change is now tested on Linux and Windows on GitHub.
 - New two-step setup with a talking jelly: type the server IP and a name, then choose where the bot lives.
 - The page tells if the server is awake, can pick a name, and makes a password for the bot.
 - Step-by-step guide for free hosting, with one code (`BOT_SETUP`) instead of a list of settings.
