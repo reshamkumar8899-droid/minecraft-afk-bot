@@ -29,6 +29,26 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 
 ## Easy setup
 
+### One command
+
+**Windows:** press the Windows key, type `PowerShell`, open it, paste this line and press Enter:
+
+```powershell
+irm https://raw.githubusercontent.com/reshamkumar8899-droid/minecraft-afk-bot/main/install.ps1 | iex
+```
+
+It puts the bot in a folder named `Minecraft AFK Bot` in your user folder, adds a **Minecraft AFK Bot** icon to your desktop, installs Node.js if you agree, and opens the setup page.
+
+**Linux and macOS:** open the Terminal, paste this line and press Enter:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/reshamkumar8899-droid/minecraft-afk-bot/main/install.sh | sh
+```
+
+Run the same command again to update the bot. Your settings stay. Both commands download only this repo, and you can read [install.ps1](install.ps1) and [install.sh](install.sh) first.
+
+### Or download it yourself
+
 1. [Download the bot](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/archive/refs/heads/main.zip), right-click the ZIP file and choose **Extract All**.
 2. Open the folder and double-click **`Start Bot`**. It installs what is missing, including Node.js if you agree, and opens a page in your browser.
 3. Type the server IP and a bot name, or click **Pick for me**. Under **Server login**, click **No, it is new** or **Yes, it has a password**.
@@ -271,6 +291,7 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 
 - Fix: on Railway the bot used Railway's own port instead of the Minecraft port.
 - Every change is now tested on Linux and Windows on GitHub.
+- Install or update with one command on Windows, Linux and macOS.
 - The setup page asks about the server login: a new bot gets a password, or you type the one it has.
 - Login works with more plugins: `/register` with one password, captcha codes, prompts shown as a title, and a clear message when a server wants an email.
 - New two-step setup with a talking jelly: type the server IP and a name, then choose where the bot lives.
