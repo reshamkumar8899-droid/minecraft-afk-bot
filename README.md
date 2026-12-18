@@ -29,9 +29,12 @@ A lightweight Minecraft AFK bot built with Node.js and [mineflayer](https://gith
 
 1. [Download the bot](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/archive/refs/heads/main.zip), right-click the ZIP file and choose **Extract All**.
 2. Open the folder and double-click **`Start Bot`**. It installs what is missing, including Node.js if you agree, and opens a page in your browser.
-3. Fill in the server address, a bot name and the password, then click **Save and start**.
+3. Type the server IP and a bot name, or click **Pick for me**.
+4. Click **This computer**. The bot joins your server.
 
 ![The setup page](docs/setup.png)
+
+The page checks if the server is awake and makes a password for the bot. If the bot already has a password on that server, open **This bot has played here before** and type it there.
 
 Next time, double-click `Start Bot` again. The bot runs as long as its window is open. To change something, click **Settings** on the dashboard.
 
@@ -39,7 +42,25 @@ Windows may warn about the file because it was downloaded. It is a short text fi
 
 On Linux and macOS, install Node.js 22 or newer and run `sh start.sh`.
 
-The Settings page works only on the computer the bot runs on. It never shows saved passwords.
+The setup and Settings pages work only on the computer the bot runs on. They never show saved passwords.
+
+## Free hosting, day and night
+
+On the setup page, click **The internet** and follow the steps there. On a running bot, click **Run 24/7** at the top of the dashboard. The page makes one code with all your settings, which you paste on the hosting site as a variable named `BOT_SETUP`.
+
+| Site | Free offer (December 2026) | Good to know |
+|---|---|---|
+| [Bot-Hosting](https://bot-hosting.net/nodejs-hosting) | 256 MB memory, no bank card | Click Renew every 4 days |
+| [Botkeep](https://botkeep.cloud/) | 512 MB memory, no bank card, no renewing | Can be full; under 18 a parent must agree |
+| [Railway](https://docs.railway.com/pricing/free-plan) | $5 to use every month, no bank card | Needs a GitHub account; stops when the $5 is used up |
+| [Google Cloud](https://docs.cloud.google.com/free/docs/free-cloud-features), [Oracle Cloud](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) | A small computer that stays free | Needs a bank card and Linux knowledge |
+
+- The bot uses about 130 to 170 MB of memory.
+- The code holds the bot's password in readable form. Treat it like a password and paste it only on your hosting site.
+- The dashboard is not available there. Start and stop the bot on the hosting site, or use Discord control.
+- Stop the bot on your computer first. Two bots with the same name kick each other off the server.
+- Only use the bot on servers that allow AFK bots. Railway also forbids bots that break another service's rules. Some servers block bots that come from hosting sites.
+- Render's free plan does not work, because it puts the bot to sleep after 15 minutes.
 
 ## Manual setup
 
@@ -111,6 +132,7 @@ TPA_PLAYER=Steve
 | `DANGER_PLAYER_RADIUS`          | `0`                   | Leave when an unknown player is this close (blocks); `0` = off |
 | `DANGER_TRUSTED_PLAYERS`        | empty                 | Comma-separated players who are never a danger (TPA players are trusted too) |
 | `DANGER_REJOIN_MIN`             | `10`                  | Minutes before coming back; `0` = stay offline until started |
+| `BOT_SETUP`                     | empty                 | All settings in one code, made by the setup page for hosting sites |
 | `DASHBOARD_ENABLED`             | `true`                | Turn the dashboard on or off                 |
 | `DASHBOARD_PORT`                | `3099`                | Dashboard port                               |
 | `DASHBOARD_HOST`                | `127.0.0.1`           | Only this computer; `0.0.0.0` = other devices too |
@@ -206,9 +228,9 @@ On older installs the command is `docker-compose` (with a hyphen).
 
 ### Deploy on Railway
 
-1. Push this repo to GitHub (without `.env`).
-2. On [railway.com](https://railway.com), click **New Project**, then **Deploy from GitHub repo**, and pick this repo.
-3. Open the service's **Variables** tab and add every value you would normally put in `.env` (`HOST`, `MC_PORT`, `USERNAME`, `PASSWORD`, `TPA_PLAYER`, and so on). Railway does not read your local `.env`. Always set `MC_PORT` (not `PORT`) on Railway, because the platform may use its own `PORT` variable.
+1. [Fork this repo](https://github.com/reshamkumar8899-droid/minecraft-afk-bot/fork).
+2. On [railway.com](https://railway.com/new), click **New Project**, then **GitHub repo**, and pick your copy.
+3. Open the service's **Variables** tab, click **RAW Editor**, and paste `BOT_SETUP=` with the code from the setup page. You can also add every value from `.env` on its own. Then always use `MC_PORT`, not `PORT`.
 4. Do not generate a public domain. The dashboard stays off the internet this way.
 5. In **Settings, Deploy**, set the restart policy to Always (or On Failure with a high retry count).
 6. Check **Deployments, View Logs** to see the bot connect.
@@ -242,6 +264,13 @@ Notes: every `git push` redeploys and reconnects the bot. Some servers block dat
 - **Server rules:** many servers ban AFK bots or have anti-bot rules, so check the rules first. The anti-AFK features never move the bot, so position-based AFK checks may still kick it.
 
 ## Update history
+
+### v1.5.0 (2026-12-18)
+
+- New two-step setup with a talking jelly: type the server IP and a name, then choose where the bot lives.
+- The page tells if the server is awake, can pick a name, and makes a password for the bot.
+- Step-by-step guide for free hosting, with one code (`BOT_SETUP`) instead of a list of settings.
+- The dashboard says in simple words why the bot cannot join.
 
 ### v1.4.0 (2026-12-17)
 

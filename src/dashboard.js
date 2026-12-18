@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const cfg = require('./config');
 const hub = require('./hub');
 const { log, warn } = require('./log');
+const { check } = require('./serverCheck');
 const settings = require('./settings');
 
 const PUBLIC = path.resolve(__dirname, '..', 'public');
@@ -21,6 +22,9 @@ const FILES = {
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/jelly.js': ['jelly.js', 'text/javascript; charset=utf-8'],
+  '/shared.js': ['shared.js', 'text/javascript; charset=utf-8'],
+  '/setup': ['setup.html', 'text/html; charset=utf-8'],
+  '/setup.js': ['setup.js', 'text/javascript; charset=utf-8'],
   '/settings': ['settings.html', 'text/html; charset=utf-8'],
   '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'],
   '/fonts/bagel-fat-one.woff2': ['fonts/bagel-fat-one.woff2', 'font/woff2'],
@@ -162,6 +166,7 @@ async function start(bot, { restart, open }) {
     actions['/api/chat'] = (body) => bot.say(body.text);
   }
   if (canEdit()) {
+    actions['/api/check'] = check;
     actions['/api/settings'] = (body) => {
       const problem = settings.save(body, cfg);
       if (!problem) setTimeout(restart, 300); // after the answer was sent
@@ -193,8 +198,9 @@ async function start(bot, { restart, open }) {
         } catch (_) {
           return reply(400, { error: 'Bad request' });
         }
-        const problem = actions[pathname](body);
-        return problem ? reply(409, { error: problem }) : reply(200, { ok: true });
+        // A text is what went wrong, anything else is the answer
+        const result = await actions[pathname](body);
+        return typeof result === 'string' ? reply(409, { error: result }) : reply(200, result || { ok: true });
       }
       if (req.method !== 'GET') return reply(405, { error: 'Method not allowed' });
 
@@ -208,7 +214,7 @@ async function start(bot, { restart, open }) {
         return undefined;
       }
       if (pathname === '/' && !bot) {
-        res.writeHead(302, { ...HEADERS, location: '/settings' });
+        res.writeHead(302, { ...HEADERS, location: '/setup' });
         return res.end();
       }
       if (Object.hasOwn(FILES, pathname)) {

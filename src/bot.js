@@ -43,6 +43,7 @@ let away = null; // reason, while the bot stays offline because of danger
 let totalDeaths = 0;
 let wasOnline = false; // true after a login, until the disconnect was announced
 let failedTries = 0;
+let lastProblem = null; // why the last connection failed, in simple words
 let shortSessions = 0; // in a row, each lost soon after the login
 
 /** Turns a kick reason into the text a player would see. */
@@ -57,6 +58,13 @@ const fmtReason = (r, registry) => {
   if (!text) text = typeof r === 'string' ? r : JSON.stringify(r);
   return text.replace(/\u00a7[0-9a-fk-orx]/gi, '').replace(/\s+/g, ' ').trim().slice(0, 300);
 };
+
+function explain(reason) {
+  if (/ENOTFOUND|EAI_AGAIN/.test(reason)) return 'This server address cannot be found. Check the address and your internet.';
+  if (/ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|no spawn/.test(reason)) return 'The server does not answer. It may be turned off.';
+  const said = /^kicked: (.+)/.exec(reason);
+  return said ? `The server said: "${said[1]}"` : null;
+}
 
 // ------------------------------------------------------------- auto eat
 
@@ -240,6 +248,7 @@ function startRotation(session) {
 function markLoggedIn(session) {
   if (session !== current || session.loggedIn) return;
   session.loggedIn = true;
+  lastProblem = null;
   session.onlineSince = Date.now();
   const announce = () => {
     wasOnline = true;
@@ -342,6 +351,7 @@ function scheduleReconnect(reason, session) {
   reconnecting = true;
 
   warn(`Disconnected: ${reason}`);
+  lastProblem = explain(String(reason));
   // One alert when the connection is lost and one if it stays down, not one per attempt
   failedTries += 1;
   if (session && session.onlineSince) shortSessions = Date.now() - session.onlineSince < STABLE_MS ? shortSessions + 1 : 0;
@@ -552,6 +562,7 @@ function getState() {
     name: cfg.username,
     server: `${cfg.host}${cfg.port === 25565 ? '' : `:${cfg.port}`}`,
     reason: away && hub.redact(away),
+    problem: lastProblem && hub.redact(lastProblem),
     nextConnectAt,
     onlineSince: current ? current.onlineSince : null,
     deaths: totalDeaths,

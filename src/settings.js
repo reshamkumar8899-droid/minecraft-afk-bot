@@ -106,6 +106,14 @@ function read(cfg) {
   return { values, secrets };
 }
 
+/** Returns what is wrong with one value, or null. */
+function problem(key, value) {
+  const field = FIELDS[key];
+  if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value)) return `${field.label} is not valid`;
+  const wrong = field.check(value);
+  return wrong && `${field.label} ${wrong}`;
+}
+
 /** Checks and saves. Returns a message when something is wrong, otherwise nothing. */
 function save(input, cfg) {
   const current = read(cfg).values;
@@ -117,8 +125,8 @@ function save(input, cfg) {
     // Leave what was not changed exactly as it is in the file, also when it is unusual or switched off
     if (typed === current[key] && !(typed === '' && ['HOST', 'USERNAME'].includes(key))) continue;
     const value = field.clean ? field.clean(typed) : typed;
-    const problem = field.check(value);
-    if (problem) return `${field.label} ${problem}`;
+    const wrong = problem(key, value);
+    if (wrong) return wrong;
     values[key] = value;
   }
 
@@ -149,4 +157,4 @@ function save(input, cfg) {
   return undefined;
 }
 
-module.exports = { read, save, change };
+module.exports = { read, save, change, problem };

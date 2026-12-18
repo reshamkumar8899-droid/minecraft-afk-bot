@@ -6,6 +6,19 @@ const hub = require('./hub');
 
 const env = process.env;
 
+// Hosting sites have no setup page. There, BOT_SETUP holds all settings in one code that the page made.
+// A setting that is also given on its own wins.
+if (env.BOT_SETUP) {
+  try {
+    const settings = JSON.parse(Buffer.from(env.BOT_SETUP.trim(), 'base64url').toString());
+    for (const [key, value] of Object.entries(settings)) {
+      if (/^[A-Z][A-Z_]*$/.test(key) && typeof value === 'string' && env[key] === undefined) env[key] = value;
+    }
+  } catch (_) {
+    warn('BOT_SETUP cannot be read. Copy the code from the setup page again.');
+  }
+}
+
 const str = (key, def = '') => (env[key] === undefined ? def : String(env[key]).trim());
 
 // Numbers: empty or invalid values fall back to the default.
@@ -63,7 +76,7 @@ if (discordWebhook && !/^(https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\/|
   discordWebhook = '';
 }
 
-hub.setSecrets([str('PASSWORD'), discordWebhook, str('DISCORD_BOT_TOKEN'), str('DASHBOARD_PASSWORD')]);
+hub.setSecrets([str('BOT_SETUP'), str('PASSWORD'), discordWebhook, str('DISCORD_BOT_TOKEN'), str('DASHBOARD_PASSWORD')]);
 
 const discordAllowedUsers = list('DISCORD_ALLOWED_USERS', /[\s,]+/).filter((id) => {
   if (/^\d+$/.test(id)) return true;

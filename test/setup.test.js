@@ -47,7 +47,7 @@ test('first start: set up on the page, then the bot joins by itself', async (t) 
   await waitFor(() => output().includes('Open the page above'), 'the setup page');
 
   const page = await fetch(url);
-  assert.ok(page.url.endsWith('/settings'), 'the address leads to the setup page');
+  assert.ok(page.url.endsWith('/setup'), 'the address leads to the setup page');
   const first = await (await fetch(`${url}/api/settings`)).json();
   assert.equal(first.values.USERNAME, '', 'the Windows account name is not suggested');
 
@@ -148,4 +148,46 @@ test('a port that is too high does not stop the bot', async (t) => {
   const s = await setup(t, { DASHBOARD_ENABLED: 'true', DASHBOARD_PORT: '70000' });
   await s.loggedIn();
   assert.match(s.output(), /too high for a port/);
+});
+
+test('on a hosting site one code holds all settings', async (t) => {
+  const s = await setup(t); // only used for its fake server
+  const settings = { HOST: '127.0.0.1', MC_PORT: String(s.port), MC_USERNAME: 'CloudBot', PASSWORD: 'p\u00e4ss "1"', DASHBOARD_PORT: '1' };
+  const env = { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT, DASHBOARD_PORT: '0', BOT_SETUP: Buffer.from(JSON.stringify(settings)).toString('base64url') };
+  const dir = emptyFolder();
+  const bot = spawn(process.execPath, [INDEX], { cwd: dir, env });
+  let output = '';
+  bot.stdout.on('data', (d) => (output += d));
+  bot.stderr.on('data', (d) => (output += d));
+  t.after(async () => {
+    bot.kill('SIGKILL');
+    await once(bot, 'exit');
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (!t.passed) t.diagnostic(output);
+  });
+  await waitFor(() => s.seen.joins.some((j) => j.name === 'CloudBot'), 'the bot to join');
+  await waitFor(() => s.seen.chat.includes(`/login ${settings.PASSWORD}`), 'the login');
+  assert.ok(!output.includes('port 1 '), 'a setting given on its own wins');
+});
+
+test('a broken code stops with a clear message', async (t) => {
+  const dir = emptyFolder();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const bot = spawn(process.execPath, [INDEX], { cwd: dir, env: { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT, BOT_SETUP: 'not-a-code' } });
+  let output = '';
+  bot.stdout.on('data', (d) => (output += d));
+  bot.stderr.on('data', (d) => (output += d));
+  const [code] = await once(bot, 'exit');
+  assert.equal(code, 1);
+  assert.match(output, /BOT_SETUP cannot be read[\s\S]*Missing required/);
+});
+
+test('tells if a server is awake, asleep or not valid', async (t) => {
+  const s = await setup(t, { DASHBOARD_ENABLED: 'true' });
+  const [, url] = await waitFor(() => /Dashboard: (http:\S+)/.exec(s.output()), 'the dashboard address');
+  const ask = async (body) => (await fetch(`${url}/api/check`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  assert.equal((await ask({ HOST: '127.0.0.1', MC_PORT: String(s.port) })).state, 'awake');
+  assert.equal((await ask({ HOST: '127.0.0.1', MC_PORT: '1' })).state, 'asleep');
+  assert.match((await ask({ HOST: 'two words' })).error, /Server address/);
+  assert.match((await ask({})).error, /Server address/);
 });

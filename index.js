@@ -20,9 +20,11 @@ function run(args) {
 
 // Ctrl+C locally, SIGTERM on Docker/Railway redeploys
 const stop = (signal) => () => {
-  if (child.connected) child.send(signal);
+  if (child && child.connected) child.send(signal);
 };
 process.on('SIGINT', stop('SIGINT'));
 process.on('SIGTERM', stop('SIGTERM'));
 
-run(process.argv.slice(2));
+// On a hosting site nothing is changed on a page, so one process is enough and saves memory
+if (process.env.BOT_SETUP) require('./src/main');
+else run(process.argv.slice(2));

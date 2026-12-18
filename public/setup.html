@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-phase="joining">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up your AFK bot</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script src="/jelly.js" defer></script>
+<script src="/shared.js" defer></script>
+<script src="/setup.js" defer></script>
+</head>
+<body class="wizard">
+<main class="setup">
+  <div class="greet">
+    <div class="jelly" id="jelly" aria-hidden="true"></div>
+    <div class="bubble">
+      <h1 id="title" tabindex="-1">Hi! Where do we play?</h1>
+      <p id="talk" aria-live="polite">Tell me the server and give me a name.</p>
+    </div>
+  </div>
+
+  <form id="step1" autocomplete="off" novalidate hidden>
+    <div class="card">
+      <div class="field big">
+        <label for="server">Server IP</label>
+        <input id="server" placeholder="ex: play.example.com" spellcheck="false" autocapitalize="none" enterkeyhint="next">
+      </div>
+      <div class="field big">
+        <label for="name">Bot name</label>
+        <span class="with-button">
+          <input id="name" placeholder="ex: CoolBot" maxlength="100" spellcheck="false" autocapitalize="none" enterkeyhint="done">
+          <button type="button" class="soft" id="surprise">Pick for me</button>
+        </span>
+      </div>
+      <details class="wide" id="extra">
+        <summary>This bot has played here before, or uses Microsoft</summary>
+        <div class="pair">
+          <div class="field">
+            <label for="password">Password it uses for /login</label>
+            <input id="password" type="password" autocomplete="new-password" placeholder="Empty = I make one for you">
+          </div>
+          <div class="field">
+            <label for="auth">Account</label>
+            <select id="auth">
+              <option value="offline">Cracked (no Microsoft account)</option>
+              <option value="microsoft">Microsoft (bought the game)</option>
+            </select>
+          </div>
+        </div>
+      </details>
+    </div>
+    <button class="pill huge" type="submit">Next</button>
+  </form>
+
+  <section id="step2" hidden aria-labelledby="title">
+    <div class="homes">
+      <button type="button" class="home" id="here">
+        <b>This computer</b>
+        <span id="here-text">One click and it joins. Works while this computer is on.</span>
+      </button>
+      <button type="button" class="home" id="online" aria-expanded="false" aria-controls="hosts">
+        <b>The internet</b>
+        <span>Plays day and night, even when your computer is off. Free.</span>
+      </button>
+    </div>
+
+    <p class="made" id="made" hidden>I made a password for your bot: <code id="made-password"></code> <button type="button" class="soft" id="copy-password">Copy</button></p>
+
+    <div id="hosts" hidden>
+      <h2>Pick a free home</h2>
+      <div class="homes three" id="host-list"></div>
+      <div id="guide" hidden>
+        <div class="field card" id="ask-password" hidden>
+          <label for="code-password">Type the bot's password, so it can go in the code</label>
+          <input id="code-password" type="password" autocomplete="new-password">
+        </div>
+        <ol class="steps" id="steps"></ol>
+        <p class="small" id="note"></p>
+      </div>
+      <p class="small">Making an account needs a grown-up if you are under 18. Only use the bot on servers that allow AFK bots. Some servers block bots that come from hosting sites. If that happens, use this computer.</p>
+      <p class="small">For grown-ups who know Linux: <a href="https://docs.cloud.google.com/free/docs/free-cloud-features" target="_blank" rel="noopener">Google Cloud</a> and <a href="https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm" target="_blank" rel="noopener">Oracle Cloud</a> have small computers that stay free. They ask for a bank card.</p>
+    </div>
+
+    <p><button type="button" class="soft" id="back">Change the server or name</button> <a href="/" id="dashboard" hidden>Back to the dashboard</a></p>
+  </section>
+</main>
+</body>
+</html>

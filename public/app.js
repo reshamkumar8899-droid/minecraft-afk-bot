@@ -83,13 +83,13 @@ function setPhase(next) {
 
 function renderSub() {
   if (!state || phase === 'offline') {
-    $('sub').textContent = 'Start it with npm start. This page reconnects by itself.';
+    $('sub').textContent = 'Open Start Bot again. This page comes back by itself.';
     return;
   }
   const back = state.nextConnectAt ? `Next try in ${duration(state.nextConnectAt - Date.now())}.` : '';
   let text = `${state.name} on ${state.server}`;
   if (phase === 'danger') text = `${state.reason}. ${back || 'Press Start when it is safe.'}`;
-  else if (phase === 'waiting') text = back;
+  else if (phase === 'waiting') text = `${state.problem || ''} ${back}`;
   else if (phase === 'stopped') text = 'Press Start to send it back to the server.';
   else if (state.onlineSince) text += `, online for ${duration(Date.now() - state.onlineSince)}`;
   $('sub').textContent = text;
@@ -160,7 +160,7 @@ function renderSettings() {
 
 function render(next) {
   if (next.phase === 'setup') {
-    location.href = '/settings';
+    location.href = '/setup';
     return;
   }
   state = next;
@@ -177,7 +177,7 @@ function render(next) {
   $('power').dataset.action = running ? 'stop' : 'start';
   $('power').disabled = false;
   $('stay').hidden = !['danger', 'waiting'].includes(next.phase);
-  for (const id of ['settings-link', 'change']) $(id).hidden = !next.canEdit;
+  for (const id of ['settings-link', 'host-link', 'change']) $(id).hidden = !next.canEdit;
   $('by-hand').hidden = next.canEdit;
   renderSub();
 }
